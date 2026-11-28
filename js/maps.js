@@ -1164,9 +1164,13 @@
     theme: { bg: ['#0e0818', '#221436', '#3d2850'], accent: '#c9a2ff', fog: 'rgba(170,120,255,.12)', lava: false },
     bounds: { left: 60, right: 1540 },
     deathY: 960,
-    spawns: [{ x: 760, y: 570 }, { x: 845, y: 570 }],
+    // fair start: the old layout dropped both fighters 85px apart on a 200px
+    // seesaw, so an idle P1 was shoved into the void in ~1.8s. The centre stage
+    // is now 560 wide with a gentler sway and the two start 340px apart
+    // (110px inside each rim).
+    spawns: [{ x: 630, y: 570 }, { x: 970, y: 570 }],
     platforms: [
-      P(800, 660, 200, 22, { style: 'wood', motion: { type: 'swing', pivotX: 800, pivotY: 200, len: 460, speed: 0.8, amp: 0.5 } }),
+      P(800, 660, 560, 22, { style: 'wood', motion: { type: 'swing', pivotX: 800, pivotY: 200, len: 460, speed: 0.7, amp: 0.3 } }),
       P(380, 560, 200, 22, { style: 'wood', motion: { type: 'swing', pivotX: 380, pivotY: 120, len: 440, speed: 0.9, amp: 0.55, tilt: 0 } }),
       P(1220, 560, 200, 22, { style: 'wood', motion: { type: 'swing', pivotX: 1220, pivotY: 120, len: 440, speed: 0.9, amp: 0.55, tilt: 0 } }),
       P(800, 380, 180, 20, { style: 'wood' })

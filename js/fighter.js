@@ -332,7 +332,7 @@
     if (this.isCPU && this.onGround && this.groundPlat && Math.abs(this.vx) < 330) {
       var gp = this.groundPlat;
       var hw = Math.abs(Math.cos(gp.angle)) * gp.w * 0.5 + Math.abs(Math.sin(gp.angle)) * gp.h * 0.5;
-      var margin = 16 * (this._scale || 1);
+      var margin = (gp.motion ? 40 : 16) * (this._scale || 1);
       if (this.x - gp.cx > hw - margin && this.vx > 0) this.vx = 0;
       if (gp.cx - this.x > hw - margin && this.vx < 0) this.vx = 0;
     }
@@ -935,12 +935,16 @@
       if (d > pref + 40) move = toward;
       else if (d < pref - 50) move = -toward * 0.9;
       else move = Math.sin(g.time * 1.7 + this.index) * 0.5;
-      // never dive after a target that is already falling out of the arena
-      if (!t.onGround && t.y > this.y + 180) move = 0;
       // ---- ledge / void awareness: bots never walk off a platform ----
       var plats = g.world.platforms.concat(g.world.tempPlatforms);
       var sc = this._scale || this.uiScale();
       var footY = this.y + 46 * sc;
+      // a target dropping with nothing underneath is already lost: do not follow it
+      if (!t.onGround && t.y > this.y + 90 &&
+        !SD.Physics.surfaceAt(t.x, t.y + 10, t.y + 520, plats)) {
+        move = 0;
+        this.aiJump = false;
+      }
       var self = this;
       function landingAhead(dir, dist) {
         if (!dir) return null;
@@ -1004,12 +1008,44 @@
         }
         if (bestP) move = bestP.cx > this.x ? 1 : -1;
       }
+      // ---- moving-lift safety: stay well inside the slab the bot stands on -------
+      // On a lift (float / swing / orbit) the rim drifts under the body, and a
+      // knock or a self dash carries it straight into the lava. A bot keeps to
+      // the inner part of such a slab instead of chasing right up to its edge.
+      var gpNow = this.groundPlat;
+      var slab = gpNow;
+      if (!slab) {
+        // airborne over a lift (mid-hop or knocked up): judge by the slab below
+        var under = SD.Physics.surfaceAt(this.x, this.y + 10, this.y + 260 * sc, plats);
+        slab = under ? under.plat : null;
+      }
+      var onLift = !!(slab && slab.motion);
+      // a skill is a self dash of up to ~560px: over a lift it may only fire when
+      // the slab still holds that much ground, or something below catches the dash
+      var skillRoom = true;
+      if (onLift) {
+        var rimDir = t.x >= this.x ? 1 : -1;
+        var slabHalf = Math.abs(Math.cos(slab.angle)) * slab.w * 0.5;
+        var runway = slabHalf - rimDir * (this.x - slab.cx);
+        var dashEnd = SD.Physics.surfaceAt(this.x + rimDir * 520, this.y - 30, this.y + 520, plats);
+        skillRoom = runway >= 560 || !!dashEnd;
+      }
+      if (this.onGround && gpNow && gpNow.motion) {
+        var gpHalf = Math.abs(Math.cos(gpNow.angle)) * gpNow.w * 0.5;
+        var rim = gpHalf - 44 * sc;
+        var offC = this.x - gpNow.cx;
+        if (rim > 0 && Math.abs(offC) > rim) {
+          move = offC > 0 ? -1 : 1;   // walk back toward the middle of the lift
+          this.aiJump = false;        // and never leap off a moving slab
+        }
+      }
+
       this.aiMove = move;
       this.aiShieldWish = (diff === 'hard' ? 0.5 : diff === 'normal' ? 0.35 : 0.15) * (d < 150 ? 1 : 0.2);
       this.aiShieldOn = Math.random() < this.aiShieldWish * 0.5;
       // skills only when the footing makes it safe (no dashing into the void)
       var sameFooting = !t.groundPlat || !this.groundPlat || t.groundPlat === this.groundPlat || Math.abs(t.y - this.y) < 90;
-      this.aiSkillWish = this.charge >= 1 && d < 360 && sameFooting && Math.random() < (diff === 'hard' ? 0.9 : 0.6);
+      this.aiSkillWish = this.charge >= 1 && d < 360 && sameFooting && skillRoom && Math.random() < (diff === 'hard' ? 0.9 : 0.6);
       if (g.time - (this.aiJumpTime || 0) > 1.6) {
         if (this.onGround && Math.random() < 0.03 && landingAhead(toward, 110)) {
           this.aiJump = true;
