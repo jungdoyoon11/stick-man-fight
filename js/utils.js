@@ -155,4 +155,143 @@
       if (typeof obj[k] === 'number' && !isFinite(obj[k])) obj[k] = 0;
     }
   };
+
+  /* ------------------------------------------------------------
+     stickman bodies — thick black outline + flat colour fill
+     (Battle of the Red & Blue Agents look)
+     ------------------------------------------------------------ */
+  U.STICK = { leg: 6.4, arm: 5.6, torso: 7.6, neck: 5.0, head: 11, out: 3.2, ink: '#08090d' };
+
+  function stickSegments(p, kind) {
+    var LEG = U.STICK.leg, ARM = U.STICK.arm, TORSO = U.STICK.torso, NECK = U.STICK.neck;
+    if (kind === 'legs') {
+      return [[p.hip, p.kneeL, LEG], [p.kneeL, p.footL, LEG],
+        [p.hip, p.kneeR, LEG], [p.kneeR, p.footR, LEG]];
+    }
+    if (kind === 'offarm') return [[p.sh2, p.elbow2, ARM], [p.elbow2, p.offHand, ARM]];
+    if (kind === 'arm') return [[p.sh, p.elbow, ARM], [p.elbow, p.hand, ARM]];
+    return [[p.hip, p.chest, TORSO], [p.chest, p.neck, NECK]];
+  }
+
+  U.stickPart = function (ctx, p, col, kind, opt) {
+    opt = opt || {};
+    var s = p.scale || 1;
+    var o = (opt.out === undefined ? U.STICK.out : opt.out) * s;
+    var ink = opt.ink || U.STICK.ink;
+    var segs = stickSegments(p, kind);
+    var i, sg;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    // silhouette pass
+    for (i = 0; i < segs.length; i++) {
+      sg = segs[i];
+      U.line(ctx, sg[0].x, sg[0].y, sg[1].x, sg[1].y, ink, sg[2] * s + o * 2);
+    }
+    // fill pass
+    for (i = 0; i < segs.length; i++) {
+      sg = segs[i];
+      U.line(ctx, sg[0].x, sg[0].y, sg[1].x, sg[1].y, col, sg[2] * s);
+    }
+  };
+
+  U.stickHead = function (ctx, p, col, opt) {
+    opt = opt || {};
+    var s = p.scale || 1;
+    var o = (opt.out === undefined ? U.STICK.out : opt.out) * s;
+    var ink = opt.ink || U.STICK.ink;
+    var hr = (opt.r || U.STICK.head) * s;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (opt.square) {
+      var hh = hr * 1.02;
+      U.rr(ctx, p.head.x - hh, p.head.y - hh, hh * 2, hh * 2, 3 * s);
+      ctx.fillStyle = col;
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = o * 2;
+      ctx.stroke();
+      return;
+    }
+    ctx.beginPath();
+    ctx.arc(p.head.x, p.head.y, hr, 0, U.TAU);
+    ctx.fillStyle = col;
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = o * 2;
+    ctx.stroke();
+  };
+
+  /** angry eye slit — the signature look of the agents */
+  U.stickEye = function (ctx, p, opt) {
+    opt = opt || {};
+    var s = p.scale || 1;
+    var hr = (opt.r || U.STICK.head) * s;
+    var f = (opt.facing || 1) >= 0 ? 1 : -1;
+    var ex = p.head.x + f * hr * 0.36;
+    var ey = p.head.y - hr * 0.06;
+    var ew = hr * 0.46, eh = hr * 0.19;
+    ctx.save();
+    ctx.translate(ex, ey);
+    ctx.rotate(f * -0.34);
+    ctx.fillStyle = opt.eyeColor || '#0a0b10';
+    U.rr(ctx, -ew / 2, -eh / 2, ew, eh, eh * 0.45);
+    ctx.fill();
+    ctx.restore();
+  };
+
+  /**
+   * One clean silhouette: every limb is inked first, then filled, so the
+   * body reads as a single black-outlined coloured figure (no inner seams).
+   */
+  U.stickWhole = function (ctx, p, col, opt) {
+    opt = opt || {};
+    var s = p.scale || 1;
+    var o = (opt.out === undefined ? U.STICK.out : opt.out) * s;
+    var ink = opt.ink || U.STICK.ink;
+    var parts = ['legs', 'offarm', 'torso', 'arm'];
+    var hr = (opt.r || U.STICK.head) * s;
+    var i, j, segs, sg;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    // ink pass
+    for (i = 0; i < parts.length; i++) {
+      segs = stickSegments(p, parts[i]);
+      for (j = 0; j < segs.length; j++) {
+        sg = segs[j];
+        U.line(ctx, sg[0].x, sg[0].y, sg[1].x, sg[1].y, ink, sg[2] * s + o * 2);
+      }
+    }
+    if (!opt.noHead) {
+      ctx.beginPath();
+      ctx.arc(p.head.x, p.head.y, hr + o, 0, U.TAU);
+      ctx.fillStyle = ink;
+      ctx.fill();
+    }
+    // fill pass
+    for (i = 0; i < parts.length; i++) {
+      segs = stickSegments(p, parts[i]);
+      for (j = 0; j < segs.length; j++) {
+        sg = segs[j];
+        U.line(ctx, sg[0].x, sg[0].y, sg[1].x, sg[1].y, col, sg[2] * s);
+      }
+    }
+    if (!opt.noHead) {
+      ctx.beginPath();
+      ctx.arc(p.head.x, p.head.y, hr, 0, U.TAU);
+      ctx.fillStyle = col;
+      ctx.fill();
+      if (opt.eye !== false) U.stickEye(ctx, p, opt);
+    }
+  };
+
+  /** whole body (legs + torso + off arm + head) in the outline/fill style */
+  U.stickFigure = function (ctx, p, col, opt) {
+    opt = opt || {};
+    U.stickPart(ctx, p, col, 'legs', opt);
+    U.stickPart(ctx, p, col, 'offarm', opt);
+    U.stickPart(ctx, p, col, 'torso', opt);
+    U.stickHead(ctx, p, col, opt);
+    if (opt.eye !== false) U.stickEye(ctx, p, opt);
+    U.stickPart(ctx, p, col, 'arm', opt);
+  };
 })();

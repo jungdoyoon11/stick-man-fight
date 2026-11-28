@@ -19,7 +19,9 @@
     muted: false,
     volume: 0.5,
     touch: 'auto',          // auto | on | off
-    quality: 'high'
+    quality: 'high',
+    healthbars: true,       // floating HP bar above each stickman
+    hand: 'right'           // righty | lefty — joystick side in single player
   };
 
   SD.defaults = defaults;
@@ -171,11 +173,11 @@
   G.initAttract = function () {
     var map = this.attract.map;
     this.attract.f1 = new SD.Fighter(this, {
-      index: 0, team: 0, color: '#f4f7ff', accessory: 'crown', weaponId: 'sword', name: 'P1',
+      index: 0, team: 0, color: '#0044ff', accessory: 'none', weaponId: 'sword', name: 'P1',
       x: 620, y: 600, scaleBase: 1
     });
     this.attract.f2 = new SD.Fighter(this, {
-      index: 1, team: 1, color: '#ff8a6b', accessory: 'horns', weaponId: 'katana', name: 'P2',
+      index: 1, team: 1, color: '#ff1111', accessory: 'none', weaponId: 'katana', name: 'P2',
       x: 980, y: 600, scaleBase: 1
     });
     this.attract.map = SD.Maps.byId.rebirth || SD.Maps.list[0];
@@ -277,7 +279,7 @@
     var sp1 = this.world.spawns[0];
     var p1 = new SD.Fighter(this, {
       index: 0, team: 0, isCPU: false, name: p1cfg.name || 'P1',
-      color: p1cfg.color || '#f4f7ff', accessory: p1cfg.accessory || 'none',
+      color: p1cfg.color || '#0044ff', accessory: p1cfg.accessory || 'none',
       weaponId: p1w, x: sp1.x, y: sp1.y
     });
     p1.spawnPoint = { x: sp1.x, y: sp1.y };
@@ -289,7 +291,7 @@
       var sp2 = this.world.spawns[1];
       var p2 = new SD.Fighter(this, {
         index: 1, team: 1, isCPU: false, name: p2cfg.name || 'P2',
-        color: p2cfg.color || '#ff8a6b', accessory: p2cfg.accessory || 'none',
+        color: p2cfg.color || '#ff1111', accessory: p2cfg.accessory || 'none',
         weaponId: p2w, x: sp2.x, y: sp2.y
       });
       p2.spawnPoint = { x: sp2.x, y: sp2.y };
@@ -300,7 +302,7 @@
       var sp3 = this.world.spawns[1];
       var cpu = new SD.Fighter(this, {
         index: 1, team: 1, isCPU: true, difficulty: this.match.difficulty, name: 'CPU',
-        color: '#ff8a6b', accessory: 'none', weaponId: p2w2,
+        color: '#ff1111', accessory: 'none', weaponId: p2w2,
         x: sp3.x, y: sp3.y
       });
       cpu.spawnPoint = { x: sp3.x, y: sp3.y };
@@ -323,6 +325,8 @@
     }
 
     this.state = 'playing';
+    this.readyHold = !!cfg.ready;
+    this.hand = cfg.hand || this.settings.hand || 'right';
     this.startRound(true);
     if (SD.UI) SD.UI.onMatchStart(this);
   };
@@ -403,7 +407,9 @@
   /* ---------------- input ---------------- */
   G.updateInput = function (dt) {
     var s = this.settings;
-    var touchOn = this.isTouch || s.touch === 'on';
+    // touch, an explicit touch setting, or a mouse dragging on the canvas
+    var touchOn = this.isTouch || s.touch === 'on' ||
+      !!(this.sticks[0] && this.sticks[0].active) || !!(this.sticks[1] && this.sticks[1].active);
 
     for (var i = 0; i < this.players.length; i++) {
       var f = this.players[i];
@@ -482,6 +488,13 @@
   };
 
   G.tick = function (dt) {
+    if (this.state === 'playing' && this.readyHold) {
+      // ARE YOU READY? — arena is loaded and lit, the world waits for START
+      this.time += dt * 0.25;
+      this.updateParticlesOnly(dt);
+      this.syncHUD();
+      return;
+    }
     if (this.state === 'paused' || this.state === 'menu') {
       this.time += dt;
       this.updateAttract(dt);
@@ -636,9 +649,11 @@
       }
       if (n > 1) {
         var span = maxX - minX, vspan = maxY - minY;
-        z = U.clamp(1300 / (span + vspan * 0.55 + 660), 1, 1.26);
-        px = U.clamp((minX + maxX) * 0.5 - W / 2, -200, 200) * 0.5;
-        py = U.clamp((minY + maxY) * 0.5 - H / 2, -140, 140) * 0.3;
+        z = U.clamp(1300 / (span + vspan * 0.55 + 660), 1, 1.2);
+        var panX = Math.max(0, (W - W / (ZOOM * z)) / 2);
+        var panY = Math.max(0, (H - H / (ZOOM * z)) / 2);
+        px = U.clamp((minX + maxX) * 0.5 - W / 2, -panX, panX);
+        py = U.clamp((minY + maxY) * 0.5 - H / 2, -panY, panY);
       }
     }
     cam.z = U.damp(cam.z || 1, z, 2.6, dt);
@@ -934,15 +949,20 @@
   G.stickLayout = function () {
     var h = this.h, w = this.w;
     var twoP = this.match && this.match.mode === 'pvp';
-    var s = Math.min(h * 0.11, 62);
-    var pad = Math.max(78, Math.min(130, w * 0.13));
-    var by = h - pad - 20;
+    var s = Math.min(h * 0.105, 60);
+    var pad = Math.max(74, Math.min(126, w * 0.12));
+    var by = h - pad - 16;
+    // single player: one floating joystick, righty or lefty
+    var righty = (this.hand || 'right') === 'right';
+    var mainX = (twoP || !righty) ? pad : w - pad;
+    // single player: skill button sits on the free hand, opposite the stick
+    var skillX = twoP ? pad + s * 2.7 : (righty ? pad + s * 1.35 : w - pad - s * 1.35);
     return {
       r: s,
-      p1: { x: pad, y: by },
+      p1: { x: mainX, y: by },
       p2: { x: w - pad, y: by },
-      s1: { x: pad + s * 2.6, y: by - s * 0.2, r: s * 0.62 },
-      s2: { x: w - pad - s * 2.6, y: by - s * 0.2, r: s * 0.62 },
+      s1: { x: skillX, y: by - s * 0.2, r: s * 0.6 },
+      s2: { x: w - pad - s * 2.7, y: by - s * 0.2, r: s * 0.6 },
       twoP: twoP
     };
   };
@@ -976,6 +996,13 @@
     var st = this.sticks[idx];
     if (st.active) return;
     var base = idx === 0 ? L.p1 : L.p2;
+    // single player: one floating joystick that appears where the thumb lands
+    if (!(this.match && this.match.mode === 'pvp')) {
+      st.floating = true;
+      base = { x: x, y: Math.min(y, this.h - 70) };
+    } else {
+      st.floating = false;
+    }
     st.active = true;
     st.id = e.pointerId;
     st.bx = base.x; st.by = base.y;
@@ -1021,8 +1048,14 @@
   };
 
   /* ---------------- render ---------------- */
+  /**
+   * Presentation zoom: the arena is framed tighter so the agents fill the
+   * screen like the reference game. Purely visual — world units are untouched.
+   */
+  var ZOOM = 1.26;
+
   G.view = function () {
-    var s = Math.min(this.w / W, this.h / H);
+    var s = Math.min(this.w / (W / ZOOM), this.h / (H / ZOOM));
     var vw = W * s, vh = H * s;
     return { s: s, ox: (this.w - vw) / 2, oy: (this.h - vh) / 2, vw: vw, vh: vh };
   };
@@ -1111,6 +1144,8 @@
     var list = this.fighters.slice().sort(function (a, b) { return a.y - b.y; });
     for (var k = 0; k < list.length; k++) list[k].render(ctx, this);
 
+    if (this.settings.healthbars !== false) this.drawHealthbars(ctx);
+
     Fx.render(this, ctx, 'front');
     Fx.drawParticles(this, ctx);
 
@@ -1137,8 +1172,47 @@
     }
   };
 
+  /** floating health bar above each stickman's head (green on a dark red track) */
+  G.drawHealthbars = function (ctx) {
+    for (var i = 0; i < this.fighters.length; i++) {
+      var f = this.fighters[i];
+      if (!f.alive || !f.pose || !f.pose.head) continue;
+      if (f.zombie) continue;
+      var s = f.pose.scale || 1;
+      var w = 46 * s, h = 5.4 * s;
+      var x = f.pose.head.x - w / 2;
+      var y = f.pose.head.y - 11 * s - 13 * s - h;
+      var pct = U.clamp01(f.hp / (f.maxHp || 100));
+      ctx.save();
+      // track
+      ctx.fillStyle = 'rgba(8,10,14,.82)';
+      U.rr(ctx, x - 2 * s, y - 2 * s, w + 4 * s, h + 4 * s, (h + 4 * s) / 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(120,16,26,.95)';
+      U.rr(ctx, x, y, w, h, h / 2);
+      ctx.fill();
+      // fill
+      if (pct > 0.002) {
+        var g = ctx.createLinearGradient(x, y, x, y + h);
+        g.addColorStop(0, '#a6ff9d');
+        g.addColorStop(0.5, '#3fdc57');
+        g.addColorStop(1, '#18a83a');
+        ctx.fillStyle = g;
+        U.rr(ctx, x, y, Math.max(h, w * pct), h, h / 2);
+        ctx.fill();
+      }
+      // gloss
+      ctx.globalAlpha = 0.22;
+      ctx.fillStyle = '#fff';
+      U.rr(ctx, x + h * 0.3, y + h * 0.14, w - h * 0.6, h * 0.34, h * 0.2);
+      ctx.fill();
+      ctx.restore();
+    }
+  };
+
   G.renderTouch = function (ctx, v) {
-    if (!(this.isTouch || this.settings.touch === 'on')) return;
+    var dragging = !!(this.sticks[0] && this.sticks[0].active) || !!(this.sticks[1] && this.sticks[1].active);
+    if (!(this.isTouch || this.settings.touch === 'on' || dragging)) return;
     if (this.state !== 'playing') return;
     var L = this.stickLayout();
     var n = this.match && this.match.mode === 'pvp' ? 2 : 1;
@@ -1148,87 +1222,76 @@
       var f = this.players[i];
       var col = f ? f.color : '#fff';
       var on = st.active;
+      if (on && st.floating && st.bx !== undefined) base = { x: st.bx, y: st.by };
       var jc = f ? (f.jumpCharge || 0) : 0;
       var sc = f ? (f.shieldCharge || 0) : 0;
       ctx.save();
+      ctx.lineCap = 'round';
 
-      // base disc
-      ctx.globalAlpha = on ? 0.5 : 0.3;
-      ctx.fillStyle = 'rgba(4,8,16,.55)';
+      // frosted base ring — light when idle, solid while held
+      ctx.globalAlpha = on ? 0.55 : 0.22;
+      ctx.fillStyle = 'rgba(6,10,20,.5)';
       ctx.beginPath(); ctx.arc(base.x, base.y, L.r, 0, U.TAU); ctx.fill();
-      ctx.globalAlpha = 0.9;
-      ctx.strokeStyle = U.rgba(col, on ? 0.85 : 0.45);
-      ctx.lineWidth = on ? 3.5 : 2.5;
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = 'rgba(255,255,255,' + (on ? '0.55' : '0.2') + ')';
+      ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(base.x, base.y, L.r, 0, U.TAU); ctx.stroke();
 
-      // jump charge arc (upper half)
-      ctx.globalAlpha = 1;
-      ctx.lineCap = 'round';
-      ctx.lineWidth = 6;
-      ctx.strokeStyle = 'rgba(255,255,255,.13)';
-      ctx.beginPath(); ctx.arc(base.x, base.y, L.r + 7, -Math.PI * 0.8, -Math.PI * 0.2); ctx.stroke();
-      if (jc > 0.005) {
+      // hold-up = jump ring, hold-down = shield ring
+      var R = L.r + 5;
+      ctx.lineWidth = 4;
+      if (jc > 0.01 || sc > 0.01) {
+        ctx.strokeStyle = 'rgba(255,255,255,.12)';
+        ctx.beginPath(); ctx.arc(base.x, base.y, R, -Math.PI * 0.82, -Math.PI * 0.18); ctx.stroke();
+        ctx.beginPath(); ctx.arc(base.x, base.y, R, Math.PI * 0.18, Math.PI * 0.82); ctx.stroke();
+      }
+      if (jc > 0.01) {
         ctx.strokeStyle = jc >= 1 ? '#ffe14d' : '#ffcf4d';
-        ctx.beginPath();
-        ctx.arc(base.x, base.y, L.r + 7, -Math.PI * 0.8, -Math.PI * 0.8 + Math.PI * 0.6 * jc);
-        ctx.stroke();
+        ctx.beginPath(); ctx.arc(base.x, base.y, R, -Math.PI * 0.82, -Math.PI * 0.82 + Math.PI * 0.64 * jc); ctx.stroke();
       }
-      // shield charge arc (lower half)
-      ctx.lineWidth = 6;
-      ctx.strokeStyle = 'rgba(255,255,255,.13)';
-      ctx.beginPath(); ctx.arc(base.x, base.y, L.r + 7, Math.PI * 0.2, Math.PI * 0.8); ctx.stroke();
-      if (sc > 0.005) {
-        ctx.strokeStyle = sc >= 1 ? '#8ff0ff' : '#4fd8ff';
-        ctx.beginPath();
-        ctx.arc(base.x, base.y, L.r + 7, Math.PI * 0.2, Math.PI * 0.2 + Math.PI * 0.6 * sc);
-        ctx.stroke();
+      if (sc > 0.01) {
+        ctx.strokeStyle = sc >= 1 ? '#9ff3ff' : '#4fd8ff';
+        ctx.beginPath(); ctx.arc(base.x, base.y, R, Math.PI * 0.18, Math.PI * 0.18 + Math.PI * 0.64 * sc); ctx.stroke();
       }
-      // arrows: up = jump, down = shield
-      ctx.globalAlpha = jc > 0 ? 0.95 : 0.4;
-      ctx.fillStyle = '#ffcf4d';
-      U.poly(ctx, [[base.x, base.y - L.r - 18], [base.x - 8, base.y - L.r - 6], [base.x + 8, base.y - L.r - 6]]);
+      // tiny up / down hints
+      ctx.globalAlpha = on ? 0.7 : 0.32;
+      ctx.fillStyle = '#ffd166';
+      U.poly(ctx, [[base.x, base.y - L.r - 12], [base.x - 6, base.y - L.r - 3], [base.x + 6, base.y - L.r - 3]]);
       ctx.fill();
-      ctx.globalAlpha = sc > 0 ? 0.95 : 0.4;
-      ctx.fillStyle = '#4fd8ff';
-      U.poly(ctx, [[base.x, base.y + L.r + 18], [base.x - 8, base.y + L.r + 6], [base.x + 8, base.y + L.r + 6]]);
+      ctx.fillStyle = '#5fd6ff';
+      U.poly(ctx, [[base.x, base.y + L.r + 12], [base.x - 6, base.y + L.r + 3], [base.x + 6, base.y + L.r + 3]]);
       ctx.fill();
 
       // knob
       ctx.globalAlpha = 1;
-      var kx = base.x + (on ? st.dx : 0) * L.r * 0.72;
-      var ky = base.y + (on ? st.dy : 0) * L.r * 0.72;
-      var kg = ctx.createRadialGradient(kx - 6, ky - 8, 2, kx, ky, L.r * 0.5);
-      kg.addColorStop(0, 'rgba(255,255,255,.95)');
-      kg.addColorStop(1, U.rgba(col, 0.45));
+      var kx = base.x + (on ? st.dx : 0) * L.r * 0.7;
+      var ky = base.y + (on ? st.dy : 0) * L.r * 0.7;
+      var kg = ctx.createRadialGradient(kx - 5, ky - 7, 2, kx, ky, L.r * 0.44);
+      kg.addColorStop(0, 'rgba(255,255,255,.98)');
+      kg.addColorStop(1, U.rgba(col, 0.5));
       ctx.fillStyle = kg;
-      ctx.beginPath(); ctx.arc(kx, ky, L.r * 0.44, 0, U.TAU); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.arc(kx, ky, L.r * 0.44, 0, U.TAU); ctx.stroke();
+      ctx.beginPath(); ctx.arc(kx, ky, L.r * 0.42, 0, U.TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(kx, ky, L.r * 0.42, 0, U.TAU); ctx.stroke();
 
-      // labels
-      ctx.globalAlpha = 0.6;
-      ctx.fillStyle = '#fff';
-      ctx.font = '800 11px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(i === 0 ? 'P1' : 'P2', base.x, base.y - L.r - 26);
-
-      // skill button
+      // skill button (release the joystick when it is full)
       var sb = i === 0 ? L.s1 : L.s2;
       var ch = f ? f.charge : 0;
-      ctx.globalAlpha = 1;
       ctx.beginPath(); ctx.arc(sb.x, sb.y, sb.r, 0, U.TAU);
-      ctx.fillStyle = ch >= 1 ? 'rgba(255,190,70,.32)' : 'rgba(255,255,255,.08)';
+      ctx.fillStyle = ch >= 1 ? 'rgba(255,190,70,.26)' : 'rgba(255,255,255,.06)';
       ctx.fill();
-      ctx.strokeStyle = ch >= 1 ? '#ffcf4d' : 'rgba(255,255,255,.25)';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = ch >= 1 ? 'rgba(255,214,110,.9)' : 'rgba(255,255,255,.2)';
+      ctx.lineWidth = 2;
       ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(sb.x, sb.y, sb.r - 1, -Math.PI / 2, -Math.PI / 2 + U.TAU * ch);
-      ctx.strokeStyle = ch >= 1 ? '#ffe08a' : '#7fd8ff';
-      ctx.lineWidth = 4;
-      ctx.stroke();
-      ctx.fillStyle = ch >= 1 ? '#fff4cf' : 'rgba(255,255,255,.65)';
-      U.poly(ctx, [[sb.x + 2, sb.y - 12], [sb.x - 7, sb.y + 2], [sb.x - 1, sb.y + 2], [sb.x - 4, sb.y + 13], [sb.x + 8, sb.y - 3], [sb.x + 2, sb.y - 3]]);
+      if (ch > 0.01) {
+        ctx.beginPath();
+        ctx.arc(sb.x, sb.y, sb.r + 2, -Math.PI / 2, -Math.PI / 2 + U.TAU * ch);
+        ctx.strokeStyle = ch >= 1 ? '#ffe08a' : '#7fd8ff';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+      ctx.fillStyle = ch >= 1 ? '#fff4cf' : 'rgba(255,255,255,.5)';
+      U.poly(ctx, [[sb.x + 1, sb.y - 9], [sb.x - 6, sb.y + 1], [sb.x, sb.y + 1], [sb.x - 2, sb.y + 10], [sb.x + 6, sb.y - 1], [sb.x + 1, sb.y - 1]]);
       ctx.fill();
       ctx.restore();
     }

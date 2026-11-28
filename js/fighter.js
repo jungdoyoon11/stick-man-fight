@@ -1109,60 +1109,34 @@
       ctx.shadowBlur = 22;
     }
 
-    // legs (behind)
-    drawLimb(ctx, p.hip, p.kneeL, p.footL, col, dark, 5.6 * s);
-    drawLimb(ctx, p.hip, p.kneeR, p.footR, col, dark, 5.6 * s);
-
-    // off arm
-    drawLimb(ctx, p.sh2, p.elbow2, p.offHand, col, dark, 4.8 * s);
-
-    // torso
-    U.line(ctx, p.hip.x, p.hip.y, p.chest.x, p.chest.y, dark, 8.4 * s);
-    U.line(ctx, p.hip.x, p.hip.y, p.chest.x, p.chest.y, col, 5.4 * s);
-    U.line(ctx, p.chest.x, p.chest.y, p.neck.x, p.neck.y, dark, 7 * s);
-    U.line(ctx, p.chest.x, p.chest.y, p.neck.x, p.neck.y, col, 4.2 * s);
-
-    // head
+    // ---- thick black-outlined body (Battle of the Red & Blue Agents look)
+    var r = this.renderPose(p, s);
     var hr = 11 * s;
-    var hg = ctx.createRadialGradient(p.head.x - hr * 0.35, p.head.y - hr * 0.4, hr * 0.1, p.head.x, p.head.y, hr * 1.25);
-    hg.addColorStop(0, U.shade(col, 25));
-    hg.addColorStop(1, col);
-    ctx.fillStyle = hg;
-    ctx.strokeStyle = dark;
-    ctx.lineWidth = 2.2 * s;
     if (this.zombie) {
-      var hh = hr * (this.zombieSize > 1.4 ? 1.35 : 1.1);
-      U.rr(ctx, p.head.x - hh, p.head.y - hh, hh * 2, hh * 2, 3 * s);
-      ctx.fill(); ctx.stroke();
-      ctx.fillStyle = 'rgba(20,8,14,.85)';
-      ctx.beginPath(); ctx.arc(p.head.x + this.facing * hh * 0.35, p.head.y - hh * 0.2, hh * 0.18, 0, U.TAU); ctx.fill();
-      ctx.beginPath(); ctx.arc(p.head.x - this.facing * hh * 0.35, p.head.y - hh * 0.2, hh * 0.18, 0, U.TAU); ctx.fill();
-      ctx.strokeStyle = 'rgba(20,8,14,.7)'; ctx.lineWidth = 2 * s;
-      ctx.beginPath(); ctx.moveTo(p.head.x - hh * 0.35, p.head.y + hh * 0.35);
-      ctx.lineTo(p.head.x - hh * 0.12, p.head.y + hh * 0.22);
-      ctx.lineTo(p.head.x + hh * 0.12, p.head.y + hh * 0.38);
-      ctx.lineTo(p.head.x + hh * 0.35, p.head.y + hh * 0.2);
+      U.stickWhole(ctx, r, col, { noHead: true });
+      U.stickHead(ctx, r, col, { square: true, r: this.zombieSize > 1.4 ? 13 : 11 });
+      ctx.fillStyle = 'rgba(14,20,10,.9)';
+      ctx.beginPath(); ctx.arc(r.head.x + this.facing * hr * 0.34, r.head.y - hr * 0.18, hr * 0.17, 0, U.TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(r.head.x - this.facing * hr * 0.34, r.head.y - hr * 0.18, hr * 0.17, 0, U.TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(14,20,10,.75)'; ctx.lineWidth = 2 * s;
+      ctx.beginPath();
+      ctx.moveTo(r.head.x - hr * 0.36, r.head.y + hr * 0.34);
+      ctx.lineTo(r.head.x - hr * 0.12, r.head.y + hr * 0.2);
+      ctx.lineTo(r.head.x + hr * 0.12, r.head.y + hr * 0.36);
+      ctx.lineTo(r.head.x + hr * 0.36, r.head.y + hr * 0.2);
       ctx.stroke();
     } else {
-      ctx.beginPath(); ctx.arc(p.head.x, p.head.y, hr, 0, U.TAU); ctx.fill(); ctx.stroke();
+      U.stickWhole(ctx, r, col, { facing: this.facing });
     }
-    // eye glint
-    ctx.fillStyle = 'rgba(10,14,22,.55)';
-    ctx.beginPath();
-    ctx.ellipse(p.head.x + this.facing * hr * 0.38, p.head.y - hr * 0.08, hr * 0.14, hr * 0.2, 0, 0, U.TAU);
-    ctx.fill();
 
     // accessory
     ctx.save();
-    ctx.translate(p.head.x, p.head.y);
+    ctx.translate(r.head.x, r.head.y);
     ctx.rotate(this.tilt * 0.8);
     SD.Accessories.draw(ctx, this.accessory, hr * 1.05, {
       facing: this.facing, accent: col, time: g.time
     });
     ctx.restore();
-
-    // weapon arm + weapon
-    drawLimb(ctx, p.sh, p.elbow, p.hand, col, dark, 5 * s);
 
     this.drawWeapon(ctx, g);
 
@@ -1244,6 +1218,28 @@
     }
 
     ctx.restore();
+  };
+
+  /**
+   * Slightly floppy render pose: distal joints trail against motion so the
+   * ragdoll body keeps momentum. Visual only — hitboxes still use this.pose.
+   */
+  proto.renderPose = function (p, s) {
+    var vx = this.vx || 0, vy = this.vy || 0;
+    var lag = U.clamp(-vx * 0.0055, -3.6, 3.6) * s;
+    var bob = U.clamp(vy * 0.0035, -3, 5) * s;
+    var sway = Math.sin(this.walkPhase || 0) * 1.1 * s;
+    return {
+      hip: p.hip, chest: p.chest, neck: p.neck,
+      sh: p.sh, sh2: p.sh2, elbow: p.elbow, hand: p.hand,
+      head: { x: p.head.x - lag * 0.3, y: p.head.y + bob * 0.5 },
+      elbow2: { x: p.elbow2.x + lag * 0.32, y: p.elbow2.y + sway },
+      offHand: { x: p.offHand.x + lag * 0.62, y: p.offHand.y + sway * 1.5 },
+      kneeL: p.kneeL, kneeR: p.kneeR,
+      footL: { x: p.footL.x + lag * 0.75, y: p.footL.y - Math.abs(bob) * 0.15 },
+      footR: { x: p.footR.x + lag * 0.75, y: p.footR.y - Math.abs(bob) * 0.15 },
+      scale: s
+    };
   };
 
   function drawLimb(ctx, a, b, c, col, dark, w) {

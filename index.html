@@ -3,229 +3,268 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#0a0d16">
-<meta name="description" content="Supreme Duelist Stickman - 광고 없는 2D 래그돌 스틱맨 대전. 66개 무기, 21개 맵, 1P/2P/서바이벌.">
-<title>Supreme Duelist Stickman</title>
+<meta name="theme-color" content="#070a12">
+<meta name="description" content="Battle of Red & Blue Agents — 광고 없는 스틱맨 대전. 66개 무기, 21개 아레나, 무한 라운드.">
+<title>Battle of Red &amp; Blue Agents</title>
 <link rel="stylesheet" href="style.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a0c12'/%3E%3Ccircle cx='32' cy='17' r='7' fill='%23ffd166'/%3E%3Cpath d='M32 24v18M32 30l-12 8M32 30l12-6M32 42l-9 13M32 42l9 13' stroke='%23f4f7ff' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23090d18'/%3E%3Ccircle cx='21' cy='18' r='6' fill='%231f7bff'/%3E%3Cpath d='M21 24v16M21 29l-7 6M21 29l7-5M21 40l-5 11M21 40l5 11' stroke='%231f7bff' stroke-width='3.4' stroke-linecap='round'/%3E%3Ccircle cx='44' cy='18' r='6' fill='%23ff2233'/%3E%3Cpath d='M44 24v16M44 29l-7 6M44 29l7-5M44 40l-5 11M44 40l5 11' stroke='%23ff2233' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E">
 </head>
 <body>
 <div id="app">
   <canvas id="game" aria-label="게임 화면"></canvas>
 
-  <!-- ============ HUD ============ -->
+  <!-- ============================ IN-GAME HUD ============================ -->
   <div id="hud" class="hud hidden">
-    <div class="hud-top">
-      <div class="fhud p1" id="p1hud">
-        <div class="avatar">P1</div>
-        <div class="fcol">
-          <div class="fhud-row"><span class="fname" id="p1name">PLAYER 1</span><span class="hpchip" id="p1hpnum">100</span></div>
-          <div class="hpbar"><i id="p1hp"></i></div>
-          <div class="chargebar"><i id="p1charge"></i></div>
-        </div>
-      </div>
-
-      <div class="round-info">
-        <div class="score-badge">
-          <b class="sc l" id="scoreL">0</b>
-          <span class="rb" id="roundBadge">R1</span>
-          <b class="sc r" id="scoreR">0</b>
-        </div>
-        <div class="pips" id="roundPips"></div>
-        <div class="timer" id="timer">60</div>
-        <div class="mapname" id="hudMap">REBIRTH</div>
-      </div>
-
-      <div class="fhud p2" id="p2hud">
-        <div class="fcol right">
-          <div class="fhud-row"><span class="hpchip" id="p2hpnum">100</span><span class="fname" id="p2name">PLAYER 2</span></div>
-          <div class="hpbar rev"><i id="p2hp"></i></div>
-          <div class="chargebar rev"><i id="p2charge"></i></div>
-        </div>
-        <div class="avatar">P2</div>
-      </div>
+    <div class="hud-corner">
+      <button class="hicon" id="btnSoundGame" aria-label="sound">
+        <svg viewBox="0 0 24 24" class="ico"><path d="M4 9h3l5-4.2v14.4L7 15H4z"/><path d="M16 8.6a5 5 0 0 1 0 6.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+        <span>SOUND</span>
+      </button>
+      <button class="hicon" id="btnPauseGame" aria-label="일시정지">
+        <svg viewBox="0 0 24 24" class="ico"><path d="M12 3.4 21 11h-2.9v8.6h-4.2v-5.6h-3.8v5.6H5.9V11H3z"/></svg>
+        <span>MENU</span>
+      </button>
     </div>
 
-    <div class="survival-hud hidden" id="survivalHud">
-      <div class="sv-score"><span>SCORE</span><b id="svScore">0</b></div>
-      <div class="sv-wave"><span>WAVE</span><b id="svWave">1</b></div>
-      <div class="sv-kills"><span>KILLS</span><b id="svKills">0</b></div>
+    <div class="hud-top-center">
+      <div class="score-badge">
+        <b class="sc l" id="scoreL">0</b>
+        <span class="sc-colon">:</span>
+        <b class="sc r" id="scoreR">0</b>
+        <span class="rb" id="roundBadge">R1</span>
+      </div>
+      <div class="pips" id="roundPips"></div>
+      <div class="timer" id="timer">60</div>
+      <div class="survival-hud hidden" id="survivalHud">
+        <div class="sv-score"><span>SCORE</span><b id="svScore">0</b></div>
+        <div class="sv-wave"><span>WAVE</span><b id="svWave">1</b></div>
+        <div class="sv-kills"><span>KILLS</span><b id="svKills">0</b></div>
+      </div>
     </div>
 
     <div class="weapon-badge" id="weaponBadge">
-      <canvas id="weaponIcon" width="72" height="72"></canvas>
-      <div><b id="wbName">Sword</b><span id="wbKo">검</span></div>
+      <canvas id="weaponIcon" width="64" height="64"></canvas>
+      <div><b id="wbName">SWORD</b><span id="wbKo">검</span></div>
     </div>
 
     <div class="banner" id="banner"><span id="bannerText">ROUND 1</span></div>
-    <button class="pause-btn" id="btnPauseGame" aria-label="일시정지">❚❚</button>
     <div class="feed" id="killFeed"></div>
     <div class="hint" id="hint"></div>
   </div>
 
-  <!-- ============ SCREENS ============ -->
+  <!-- ============================ SCREENS ============================ -->
   <div class="screens" id="screens">
 
-    <!-- MAIN MENU -->
+    <!-- ---------- MAIN MENU ---------- -->
     <section class="screen active" id="scr-menu">
-      <div class="menu-wrap">
-        <div class="brand">
-          <div class="brand-kicker">NO ADS · JUST DUEL</div>
-          <h1><span class="t1">SUPREME</span><span class="t2">DUELIST</span><span class="t3">STICKMAN</span></h1>
-        </div>
+      <div class="menu-sky" aria-hidden="true"></div>
+      <canvas class="menu-art" id="menuArt"></canvas>
 
-        <div class="mode-cards">
-          <button class="mode-card mc-red" data-go="setup" data-mode-card="pvc">
-            <span class="mc-ico">⚔</span>
-            <b>1 PLAYER</b>
-            <small>CPU와 1:1 대결</small>
-          </button>
-          <button class="mode-card mc-blue" data-go="setup" data-mode-card="pvp">
-            <span class="mc-ico">🤝</span>
-            <b>2 PLAYERS</b>
-            <small>한 화면에서 둘이서</small>
-          </button>
-          <button class="mode-card mc-purple" data-go="setup" data-mode-card="survival">
-            <span class="mc-ico">💀</span>
-            <b>SURVIVAL</b>
-            <small>끝없는 좀비 웨이브</small>
-          </button>
-        </div>
+      <button class="sound-btn menu-sound" id="btnSoundMenu" aria-label="sound">
+        <svg viewBox="0 0 24 24" class="ico big"><path d="M4 9h3l5-4.2v14.4L7 15H4z"/><path d="M16 8.6a5 5 0 0 1 0 6.8M18.6 6.2a8.4 8.4 0 0 1 0 11.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+        <span>SOUND</span>
+      </button>
 
-        <div class="menu-bar">
-          <button class="bar-btn" data-go="weapons"><span class="bi">🗡</span><b>무기 필터</b><small id="poolSummary">66 / 66</small></button>
-          <button class="bar-btn" data-go="custom"><span class="bi">🎨</span><b>스킨·장신구</b><small>SKIN</small></button>
-          <button class="bar-btn" data-go="settings"><span class="bi">⚙</span><b>설정</b><small>OPTIONS</small></button>
-          <button class="bar-btn" id="btnHelp"><span class="bi">?</span><b>조작법</b><small>HOW TO</small></button>
+      <div class="menu-center">
+        <div class="menu-pills">
+          <button class="pill pill-blue" data-go="setup" data-mode-card="pvc">SINGLEPLAYER</button>
+          <button class="pill pill-gold" data-go="setup" data-mode-card="pvp">TWO PLAYERS</button>
+          <button class="pill pill-red" data-go="setup" data-mode-card="survival">SURVIVAL</button>
+          <div class="pill-row">
+            <button class="pill pill-gray" data-go="settings">SETTINGS</button>
+            <button class="lang-chip" id="btnLang" aria-label="language">
+              <svg viewBox="0 0 24 24" class="ico"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="1.7"/><ellipse cx="12" cy="12" rx="4" ry="8.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3.6 12h16.8" stroke="currentColor" stroke-width="1.4"/></svg>
+              <span id="langLabel">EN</span>
+            </button>
+          </div>
+        </div>
+        <div class="menu-sub">
+          <button class="sub-chip" data-go="weapons" data-lang-en="WEAPONS" data-lang-ko="무기 필터"><span>무기 필터</span><b id="poolSummary">66/66</b></button>
+          <button class="sub-chip" data-go="custom" data-lang-en="SKINS" data-lang-ko="스킨"><span>스킨</span></button>
+          <button class="sub-chip" id="btnHelp" data-lang-en="HOW TO PLAY" data-lang-ko="조작법"><span>조작법</span></button>
         </div>
       </div>
     </section>
 
-    <!-- SETUP -->
+    <!-- ---------- PRE-FIGHT SETUP ---------- -->
     <section class="screen" id="scr-setup">
-      <div class="panel wide">
-        <header class="panel-head">
-          <button class="iconbtn" data-back="menu">←</button>
-          <div><h2>대전 설정</h2><p>모드와 아레나를 고르세요</p></div>
-          <div class="spacer"></div>
-        </header>
-        <div class="panel-body setup-grid">
-          <div class="setup-col">
-            <div class="field">
-              <label>모드</label>
-              <div class="seg" id="modeSeg">
-                <button data-mode="pvc" class="on">1P vs CPU</button>
-                <button data-mode="pvp">2P 로컬</button>
-                <button data-mode="survival">서바이벌</button>
-              </div>
+      <div class="setup-top">
+        <button class="sound-btn" id="btnSoundSetup" aria-label="sound">
+          <svg viewBox="0 0 24 24" class="ico"><path d="M4 9h3l5-4.2v14.4L7 15H4z"/><path d="M16 8.6a5 5 0 0 1 0 6.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+          <span>SOUND</span>
+        </button>
+        <button class="home-btn" data-back="menu">
+          <svg viewBox="0 0 24 24" class="ico"><path d="M12 3.4 21 11h-2.9v8.6h-4.2v-5.6h-3.8v5.6H5.9V11H3z"/></svg>
+          <span>MAIN MENU</span>
+        </button>
+        <div class="spacer"></div>
+        <div class="seg tabs" id="modeSeg">
+          <button data-mode="pvc" class="on">1 PLAYER</button>
+          <button data-mode="pvp">2 PLAYERS</button>
+          <button data-mode="survival">SURVIVAL</button>
+        </div>
+        <button class="sub-chip dark" data-go="weapons"><span>WEAPONS</span><b id="poolSummary2">66/66</b></button>
+      </div>
+
+      <div class="setup-cols">
+        <!-- PLAYER 1 -->
+        <div class="pcol blue">
+          <div class="pcol-head">PLAYER 1</div>
+          <div class="plabel">WEAPON</div>
+          <div class="wsel">
+            <button class="warrow" id="p1wPrev" aria-label="prev weapon">◀</button>
+            <select id="p1weapon" class="wselect"></select>
+            <button class="warrow" id="p1wNext" aria-label="next weapon">▶</button>
+          </div>
+          <button class="ccolor" id="p1colorBtn">CHANGE COLOR</button>
+          <div class="swatches mini hidden" id="p1swatches"></div>
+          <div class="plabel">SKIN</div>
+          <div class="skin-row">
+            <button class="skarrow" id="p1skinPrev" aria-label="prev skin">◀</button>
+            <canvas id="p1skin" width="240" height="300"></canvas>
+            <button class="skarrow" id="p1skinNext" aria-label="next skin">▶</button>
+          </div>
+        </div>
+
+        <!-- CENTER -->
+        <div class="ccol">
+          <div class="map-box">
+            <button class="map-frame" id="mapCardBig" aria-label="map">
+              <canvas id="mapPreview" width="320" height="190"></canvas>
+            </button>
+            <div class="map-nav">
+              <button id="mapPrev" aria-label="prev map">◀</button>
+              <span>MAP</span>
+              <button id="mapNext" aria-label="next map">▶</button>
             </div>
-            <div class="field" id="diffField">
-              <label>CPU 난이도</label>
-              <div class="seg small" id="diffSeg">
-                <button data-diff="easy">쉬움</button>
-                <button data-diff="normal" class="on">보통</button>
-                <button data-diff="hard">어려움</button>
-              </div>
-            </div>
-            <div class="field">
-              <label>라운드</label>
-              <div class="seg small" id="roundSeg">
-                <button data-rounds="1" class="on">1</button>
-                <button data-rounds="3">3</button>
-                <button data-rounds="5">5</button>
-                <button data-rounds="0" class="inf">∞</button>
-              </div>
-            </div>
-            <div class="field">
-              <label>P1 무기</label>
-              <select id="p1weapon" class="select"></select>
-            </div>
-            <div class="field" id="p2weaponField">
-              <label>P2 무기</label>
-              <select id="p2weapon" class="select"></select>
-            </div>
-            <div class="quickopts">
-              <button class="chipbtn" id="btnQuickRandom">🎲 전체 랜덤</button>
-              <button class="chipbtn" id="btnQuickMirror">🪞 같은 무기</button>
+            <div class="map-name" id="mapName">RANDOM</div>
+          </div>
+
+          <button class="pill-toggle red on" id="btnHealthbars"><i>♥</i><span>SHOW HEALTHBARS</span></button>
+          <button class="pill-toggle blue" id="btnHand"><span id="handLabel">RIGHTY</span><b>▶</b></button>
+
+          <div class="rounds-row">
+            <span class="rl">ROUNDS</span>
+            <div class="seg small" id="roundSeg">
+              <button data-rounds="1" class="on">1</button>
+              <button data-rounds="3">3</button>
+              <button data-rounds="5">5</button>
+              <button data-rounds="0" class="inf">∞</button>
             </div>
           </div>
 
-          <div class="setup-col maps-col">
-            <div class="field">
-              <label>아레나 <span class="muted" id="mapCount">21</span></label>
-              <div class="map-grid" id="mapGrid"></div>
+          <div class="field" id="diffField">
+            <div class="seg small" id="diffSeg">
+              <button data-diff="easy">EASY</button>
+              <button data-diff="normal" class="on">NORMAL</button>
+              <button data-diff="hard">HARD</button>
             </div>
           </div>
+
+          <button class="fight-btn" id="btnStart">FIGHT!</button>
         </div>
-        <footer class="panel-foot">
-          <div class="match-preview" id="matchPreview"></div>
-          <button class="btn primary" id="btnStart"><span class="lbl">파이트!<small>START MATCH</small></span><span class="arrow">→</span></button>
-        </footer>
+
+        <!-- MACHINE / PLAYER 2 -->
+        <div class="pcol red">
+          <button class="upgrade-tab" id="btnUpgrade">UPGRADE LEVEL</button>
+          <div class="pcol-head" id="p2head">MACHINE LV.5</div>
+          <div class="plabel" id="p2weaponField">WEAPON</div>
+          <div class="wsel orange" id="p2weaponFieldWrap">
+            <button class="warrow" id="p2wPrev" aria-label="prev weapon">◀</button>
+            <select id="p2weapon" class="wselect"></select>
+            <button class="warrow" id="p2wNext" aria-label="next weapon">▶</button>
+          </div>
+          <button class="ccolor red" id="p2colorBtn">CHANGE COLOR</button>
+          <div class="swatches mini hidden" id="p2swatches"></div>
+          <div class="plabel">SKIN</div>
+          <div class="skin-row">
+            <button class="skarrow orange" id="p2skinPrev" aria-label="prev skin">◀</button>
+            <canvas id="p2skin" width="240" height="300"></canvas>
+            <button class="skarrow orange" id="p2skinNext" aria-label="next skin">▶</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="setup-foot">
+        <div class="match-preview" id="matchPreview"></div>
+        <button class="sub-chip dark" id="btnQuickRandom">전체 랜덤</button>
+        <button class="sub-chip dark" id="btnQuickMirror">같은 무기</button>
+      </div>
+
+      <div class="popover" id="mapPopover">
+        <div class="popover-head"><b>SELECT ARENA</b><button class="close-x" id="mapPopoverClose">✕</button></div>
+        <div class="map-grid" id="mapGrid"></div>
       </div>
     </section>
 
-    <!-- WEAPON POOL -->
+    <!-- ---------- WEAPON POOL ---------- -->
     <section class="screen" id="scr-weapons">
-      <div class="panel wide">
-        <header class="panel-head">
-          <button class="iconbtn" data-back="menu">←</button>
-          <div><h2>무기 필터</h2><p>랜덤 풀에 포함할 무기를 켜고 끄세요 · 모두 끄면 맨손 대전</p></div>
+      <div class="sheet">
+        <header class="sheet-head">
+          <button class="home-btn" data-back="setup">
+            <svg viewBox="0 0 24 24" class="ico"><path d="M12 3.4 21 11h-2.9v8.6h-4.2v-5.6h-3.8v5.6H5.9V11H3z"/></svg>
+            <span>BACK</span>
+          </button>
+          <h2>WEAPON FILTER</h2>
           <div class="spacer"></div>
           <div class="pool-count"><b id="poolCount">66</b> / 66</div>
         </header>
         <div class="pool-tools">
-          <button class="chipbtn" id="btnAllOn">전체 선택</button>
-          <button class="chipbtn" id="btnAllOff">전체 해제</button>
-          <button class="chipbtn" id="btnRand20">랜덤 20개</button>
+          <button class="sub-chip" id="btnAllOn">전체 선택</button>
+          <button class="sub-chip" id="btnAllOff">전체 해제</button>
+          <button class="sub-chip" id="btnRand20">랜덤 20개</button>
           <input class="input search" id="weaponSearch" placeholder="검색: sword, 활, bomb…">
           <span class="spacer"></span>
           <div class="legend">
             <i style="--c:#ff4d5e"></i>공격
-            <i style="--c:#38e08a"></i>방어/보조
+            <i style="--c:#38e08a"></i>방어
             <i style="--c:#b06bff"></i>특수
             <i style="--c:#49b7ff"></i>소환
           </div>
         </div>
         <div class="weapon-grid" id="weaponGrid"></div>
-        <footer class="panel-foot">
+        <footer class="sheet-foot">
           <div class="pool-note" id="poolNote">66개 무기가 랜덤 풀에 포함되어 있습니다.</div>
-          <button class="btn" data-back="setup">완료</button>
+          <button class="pill pill-gold small" data-back="setup">DONE</button>
         </footer>
       </div>
     </section>
 
-    <!-- CUSTOMIZE -->
+    <!-- ---------- CUSTOMIZE ---------- -->
     <section class="screen" id="scr-custom">
-      <div class="panel wide">
-        <header class="panel-head">
-          <button class="iconbtn" data-back="menu">←</button>
-          <div><h2>캐릭터 꾸미기</h2><p>스킨 색상과 장신구를 바꾸세요</p></div>
+      <div class="sheet">
+        <header class="sheet-head">
+          <button class="home-btn" data-back="menu">
+            <svg viewBox="0 0 24 24" class="ico"><path d="M12 3.4 21 11h-2.9v8.6h-4.2v-5.6h-3.8v5.6H5.9V11H3z"/></svg>
+            <span>MAIN MENU</span>
+          </button>
+          <h2>SKIN &amp; GEAR</h2>
           <div class="spacer"></div>
           <div class="seg small" id="customWho">
             <button data-who="0" class="on">P1</button>
             <button data-who="1">P2</button>
           </div>
         </header>
-        <div class="panel-body custom-grid">
+        <div class="custom-grid">
           <div class="custom-preview">
-            <canvas id="previewCanvas" width="360" height="420"></canvas>
+            <canvas id="previewCanvas" width="360" height="460"></canvas>
             <div class="preview-tools">
-              <button class="chipbtn" id="btnPreviewIdle">대기</button>
-              <button class="chipbtn" id="btnPreviewPose">공격</button>
+              <button class="sub-chip" id="btnPreviewIdle">대기</button>
+              <button class="sub-chip" id="btnPreviewPose">공격</button>
             </div>
           </div>
           <div class="custom-controls">
             <div class="field">
-              <label>스킨 색상</label>
+              <label>COLOR</label>
               <div class="swatches" id="swatches"></div>
-              <label class="inline-color">직접 지정 <input type="color" id="colorPick" value="#f4f7ff"></label>
+              <label class="inline-color">직접 지정 <input type="color" id="colorPick" value="#1f7bff"></label>
             </div>
             <div class="field">
-              <label>장신구</label>
+              <label>SKIN / HAT</label>
               <div class="hat-grid" id="hatGrid"></div>
             </div>
             <div class="field">
-              <label>이름</label>
+              <label>NAME</label>
               <input class="input" id="playerName" maxlength="12" placeholder="PLAYER 1">
             </div>
           </div>
@@ -233,41 +272,48 @@
       </div>
     </section>
 
-    <!-- SETTINGS -->
+    <!-- ---------- SETTINGS ---------- -->
     <section class="screen" id="scr-settings">
-      <div class="panel">
-        <header class="panel-head">
-          <button class="iconbtn" data-back="menu">←</button>
-          <div><h2>설정</h2><p>배틀 규칙과 사운드</p></div>
+      <div class="sheet narrow">
+        <header class="sheet-head">
+          <button class="home-btn" data-back="menu">
+            <svg viewBox="0 0 24 24" class="ico"><path d="M12 3.4 21 11h-2.9v8.6h-4.2v-5.6h-3.8v5.6H5.9V11H3z"/></svg>
+            <span>MAIN MENU</span>
+          </button>
+          <h2>SETTINGS</h2>
         </header>
-        <div class="panel-body settings-list" id="settingsList"></div>
-        <footer class="panel-foot">
-          <button class="chipbtn" id="btnResetSettings">기본값으로</button>
-          <button class="btn" data-back="menu">완료</button>
+        <div class="settings-list" id="settingsList"></div>
+        <footer class="sheet-foot">
+          <button class="sub-chip" data-go="weapons">WEAPON FILTER</button>
+          <button class="sub-chip" id="btnHelp2">HOW TO PLAY</button>
+          <span class="spacer"></span>
+          <button class="sub-chip" id="btnResetSettings">기본값으로</button>
+          <button class="pill pill-gray small" data-back="menu">DONE</button>
         </footer>
       </div>
     </section>
   </div>
 
-  <!-- HELP -->
+  <!-- ============================ OVERLAYS ============================ -->
   <div class="overlay" id="helpOverlay">
     <div class="modal">
-      <header><h3>조작법</h3><button class="iconbtn" data-close="helpOverlay">✕</button></header>
+      <header><h3>조작법 / HOW TO PLAY</h3><button class="close-x" data-close="helpOverlay">✕</button></header>
       <div class="modal-body help-body">
         <div class="help-card">
-          <h4>📱 터치 / 모바일</h4>
+          <h4>📱 터치</h4>
           <ul>
-            <li><b>조이스틱</b> — 기울인 방향으로 이동하고 무기를 그 방향으로 휘두릅니다.</li>
-            <li><b>위로 홀드</b> — 노란 <b>점프 링</b>이 차면 점프 (공중에서는 활공)</li>
-            <li><b>아래로 홀드</b> — 파란 <b>실드 링</b>이 차면 에너지 실드</li>
+            <li><b>조이스틱</b> — 화면 아무 곳이나 누르면 그 자리에 조이스틱이 생깁니다. 기울인 방향으로 이동하고 무기를 그 방향으로 휘두릅니다.</li>
+            <li><b>위로 홀드</b> — 노란 링이 차면 점프 (공중에서는 활공)</li>
+            <li><b>아래로 홀드</b> — 파란 링이 차면 실드, 실드를 끄면 웅크리기</li>
             <li><b>조이스틱 놓기</b> — 충전된 무기 스킬 발동</li>
+            <li><b>RIGHTY / LEFTY</b> — 설정 화면에서 조이스틱 손을 바꿉니다.</li>
           </ul>
         </div>
         <div class="help-card">
-          <h4>⌨️ PC 키보드</h4>
+          <h4>⌨️ 키보드</h4>
           <ul>
-            <li><b>P1</b> W A S D 이동/조준, W 점프, S 홀드 실드, F 또는 Space 스킬</li>
-            <li><b>P2</b> 방향키, ↑ 점프, ↓ 홀드 실드, Enter 또는 / 스킬</li>
+            <li><b>P1</b> W A S D 이동/조준, W 점프, S 실드, F 또는 Space 스킬</li>
+            <li><b>P2</b> 방향키, ↑ 점프, ↓ 실드, Enter 또는 / 스킬</li>
             <li><b>ESC</b> 일시정지 · <b>R</b> 재시작</li>
           </ul>
         </div>
@@ -276,27 +322,25 @@
           <ul>
             <li>무기를 상대에게 겨누면 자동으로 휘둘러집니다.</li>
             <li>부위별 피해: 머리 1.66배 · 몸통 1.33배 · 팔다리 1배</li>
-            <li>무한 라운드(∞)에서는 먼저 나가는 쪽이 이길 때까지 계속됩니다.</li>
+            <li>무한 라운드(∞)에서는 그만둘 때까지 계속됩니다.</li>
           </ul>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- PAUSE -->
   <div class="overlay" id="pauseOverlay">
     <div class="modal small">
-      <header><h3>일시정지</h3><button class="iconbtn" id="btnResume">✕</button></header>
+      <header><h3>일시정지</h3><button class="close-x" id="btnResume">✕</button></header>
       <div class="modal-body pause-list">
-        <button class="btn primary" id="btnResume2">계속하기</button>
-        <button class="btn ghost" id="btnRestart">다시 시작</button>
-        <button class="btn ghost" id="btnPauseSettings">설정</button>
-        <button class="btn ghost" id="btnQuit">메뉴로</button>
+        <button class="pill pill-blue small" id="btnResume2">계속하기</button>
+        <button class="pill pill-gray small" id="btnRestart">다시 시작</button>
+        <button class="pill pill-gray small" id="btnPauseSettings">설정</button>
+        <button class="pill pill-red small" id="btnQuit">메뉴로</button>
       </div>
     </div>
   </div>
 
-  <!-- RESULT -->
   <div class="overlay" id="resultOverlay">
     <div class="modal result">
       <div class="result-glow"></div>
@@ -306,10 +350,19 @@
         <p id="resultSub">완벽한 승리</p>
         <div class="result-stats" id="resultStats"></div>
         <div class="result-actions">
-          <button class="btn primary" id="btnRematch">리매치</button>
-          <button class="btn ghost" id="btnToMenu">메뉴로</button>
+          <button class="pill pill-gold small" id="btnRematch">REMATCH</button>
+          <button class="pill pill-gray small" id="btnToMenu">MENU</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- ARE YOU READY? -->
+  <div class="overlay ready" id="readyOverlay">
+    <button class="ready-back" id="btnReadyBack">‹ MENU</button>
+    <div class="ready-inner">
+      <h2>ARE YOU READY?</h2>
+      <button class="start-btn" id="btnReadyStart">START</button>
     </div>
   </div>
 
