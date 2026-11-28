@@ -181,7 +181,6 @@
     this.attract.map = SD.Maps.byId.rebirth || SD.Maps.list[0];
     this.loadMapPlatforms(this.attract.map);
   };
-
   G.loadMapPlatforms = function (map) {
     var plats = [];
     var all = map.platforms.concat(map.walls || []);
@@ -205,6 +204,41 @@
     SD.Physics.updatePlatforms(this.world, 0, 0);
   };
 
+  /* ---------------- spawns ---------------- */
+  /**
+   * Drop a spawn point onto the nearest walkable surface so an idle fighter
+   * never starts inside geometry or in the void. Returns the hip position.
+   */
+  G.snapSpawn = function (x, y, scale) {
+    var plats = this.world.platforms;
+    var sc = scale || SD.SCALE || 1;
+    var foot = 46 * sc;
+    var surf = SD.Physics.surfaceAt(x, y - 80, y + 360, plats);
+    if (!surf) surf = SD.Physics.surfaceAt(x, y - 60, y + 900, plats);
+    if (!surf) return { x: x, y: y, snapped: false };
+    var p = surf.plat;
+    var c = Math.cos(p.angle), s = Math.sin(p.angle), hw = p.w * 0.5, hh = p.h * 0.5;
+    var ax = p.cx - hw * c + hh * s, ay = p.cy - hw * s - hh * c;
+    var bx = p.cx + hw * c + hh * s, by = p.cy + hw * s - hh * c;
+    var lo = Math.min(ax, bx), hi = Math.max(ax, bx);
+    var margin = Math.min(80, 26 * sc);
+    var nx = x;
+    if (hi - lo > margin * 2 + 20) nx = U.clamp(x, lo + margin, hi - margin);
+    var t = (bx - ax) !== 0 ? (nx - ax) / (bx - ax) : 0;
+    var sy = ay + (by - ay) * t;
+    return { x: nx, y: sy - foot - 1, snapped: true };
+  };
+
+  G.buildSpawns = function (map) {
+    var out = [];
+    var src = map.spawns || [{ x: 600, y: 600 }, { x: 1000, y: 600 }];
+    for (var i = 0; i < src.length; i++) {
+      out.push(this.snapSpawn(src[i].x, src[i].y));
+    }
+    this.world.spawns = out;
+    return out;
+  };
+
   /* ---------------- match ---------------- */
   G.startMatch = function (cfg) {
     cfg = cfg || {};
@@ -213,7 +247,7 @@
     this.match = {
       mode: cfg.mode || 'pvc',
       difficulty: cfg.difficulty || 'normal',
-      rounds: cfg.rounds || s.rounds || 1,
+      rounds: cfg.rounds === undefined ? (s.rounds === undefined ? 1 : s.rounds) : cfg.rounds,
       mapId: map.id,
       p1: cfg.p1 || {},
       p2: cfg.p2 || {},
@@ -222,6 +256,7 @@
     };
     this.map = map;
     this.loadMapPlatforms(map);
+    this.buildSpawns(map);
     this.effects.length = 0;
     this.particles.length = 0;
     this.fighters.length = 0;
@@ -239,33 +274,36 @@
     var p2cfg = this.match.p2 || {};
 
     var p1w = this.match.p1weapon || SD.pickWeaponId();
+    var sp1 = this.world.spawns[0];
     var p1 = new SD.Fighter(this, {
       index: 0, team: 0, isCPU: false, name: p1cfg.name || 'P1',
       color: p1cfg.color || '#f4f7ff', accessory: p1cfg.accessory || 'none',
-      weaponId: p1w, x: map.spawns[0].x, y: map.spawns[0].y
+      weaponId: p1w, x: sp1.x, y: sp1.y
     });
-    p1.spawnPoint = { x: map.spawns[0].x, y: map.spawns[0].y };
+    p1.spawnPoint = { x: sp1.x, y: sp1.y };
     this.fighters.push(p1);
     this.players.push(p1);
 
     if (mode === 'pvp') {
       var p2w = this.match.p2weapon || SD.pickWeaponId();
+      var sp2 = this.world.spawns[1];
       var p2 = new SD.Fighter(this, {
         index: 1, team: 1, isCPU: false, name: p2cfg.name || 'P2',
         color: p2cfg.color || '#ff8a6b', accessory: p2cfg.accessory || 'none',
-        weaponId: p2w, x: map.spawns[1].x, y: map.spawns[1].y
+        weaponId: p2w, x: sp2.x, y: sp2.y
       });
-      p2.spawnPoint = { x: map.spawns[1].x, y: map.spawns[1].y };
+      p2.spawnPoint = { x: sp2.x, y: sp2.y };
       this.fighters.push(p2);
       this.players.push(p2);
     } else if (mode === 'pvc') {
       var p2w2 = this.match.p2weapon || SD.pickWeaponId();
+      var sp3 = this.world.spawns[1];
       var cpu = new SD.Fighter(this, {
         index: 1, team: 1, isCPU: true, difficulty: this.match.difficulty, name: 'CPU',
         color: '#ff8a6b', accessory: 'none', weaponId: p2w2,
-        x: map.spawns[1].x, y: map.spawns[1].y
+        x: sp3.x, y: sp3.y
       });
-      cpu.spawnPoint = { x: map.spawns[1].x, y: map.spawns[1].y };
+      cpu.spawnPoint = { x: sp3.x, y: sp3.y };
       cpu.target = p1;
       this.fighters.push(cpu);
     } else if (mode === 'survival') {
@@ -304,11 +342,12 @@
     for (var i = 0; i < this.fighters.length; i++) {
       var f = this.fighters[i];
       if (f.zombie) continue;
-      var sp = f.spawnPoint || (map.spawns[i] || map.spawns[0]);
+      var sp = f.spawnPoint || (this.world.spawns && this.world.spawns[i]) || (map.spawns[i] || map.spawns[0]);
       f.reset(sp.x, sp.y, f.weaponId, f.weapon2Id);
       f.invuln = 0.8;
       f.aim = f.index === 0 ? -0.25 : Math.PI + 0.25;
       f.facing = f.index === 0 ? 1 : -1;
+      f.spawnGuard = f.isCPU ? 0.9 : 0;
       if (f.isCPU) f.target = this.players[0];
     }
     // zombies cleared each round in survival
@@ -357,8 +396,8 @@
   };
 
   G.initAttractPositions = function () {
-    if (this.attract.f1) { this.attract.f1.reset(600, 620, 'sword'); }
-    if (this.attract.f2) { this.attract.f2.reset(1000, 620, 'katana'); }
+    if (this.attract.f1) { this.attract.f1.reset(600, 628, 'sword'); }
+    if (this.attract.f2) { this.attract.f2.reset(1000, 628, 'katana'); }
   };
 
   /* ---------------- input ---------------- */
@@ -407,6 +446,9 @@
       if (i === 0 && this.keys['KeyS']) inp.shield = true;
       if (i === 1 && this.keys['ArrowDown'] && this.match && this.match.mode === 'pvp') inp.shield = true;
       if (inp.shield) { inp.ax = Math.cos(f.aim); inp.ay = Math.sin(f.aim); }
+      // keyboard feels instant, the joystick fills its charge ring first
+      if ((i === 0 && this.keys['KeyS']) || (i === 1 && this.keys['ArrowDown'])) inp.shieldInstant = true;
+      if ((i === 0 && this.keys['KeyW']) || (i === 1 && this.keys['ArrowUp'])) inp.jumpInstant = true;
       inp.jump = inp.jy < -0.62;
       inp.jumpHold = inp.jump;
 
@@ -458,15 +500,19 @@
   G.updateAttract = function (dt) {
     var a = this.attract;
     a.t += dt;
+    // ease the battle camera back home behind the menu
+    this.camera.z = U.damp(this.camera.z || 1, 1, 3, dt);
+    this.camera.px = U.damp(this.camera.px || 0, 0, 3, dt);
+    this.camera.py = U.damp(this.camera.py || 0, 0, 3, dt);
     if (!a.f1) return;
     this.time = a.t;
     SD.Physics.updatePlatforms(this.world, a.t * 0.6, dt);
     // idle sparring pose
     var f1 = a.f1, f2 = a.f2;
     f1.x = 600 + Math.sin(a.t * 0.7) * 18;
-    f1.y = 640;
+    f1.y = 628;
     f2.x = 1000 + Math.cos(a.t * 0.6) * 18;
-    f2.y = 640;
+    f2.y = 628;
     f1.aim = Math.sin(a.t * 1.2) * 0.5 - 0.3;
     f2.aim = Math.PI + Math.cos(a.t * 1.1) * 0.5 + 0.2;
     f1.facing = 1; f2.facing = -1;
@@ -528,6 +574,15 @@
       if (f.alive) this.hazardCheck(f);
     }
 
+    // bodies and weapons never pass through each other
+    if (SD.Physics.separateFighters(this.fighters)) {
+      for (var si = 0; si < this.fighters.length; si++) {
+        if (this.fighters[si].alive) this.fighters[si].computePose(0);
+      }
+    }
+
+    this.updateCamera(dt);
+
     // ambient motes
     this.ambientT = (this.ambientT || 0) - dt;
     if (this.ambientT <= 0) {
@@ -563,6 +618,32 @@
     }
 
     this.syncHUD();
+  };
+
+  G.updateCamera = function (dt) {
+    var cam = this.camera;
+    var z = 1, px = 0, py = 0;
+    if (this.state !== 'menu' && this.fighters.length) {
+      var minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9, n = 0;
+      for (var i = 0; i < this.fighters.length; i++) {
+        var f = this.fighters[i];
+        if (!f.alive || f.zombie) continue;
+        if (f.x < minX) minX = f.x;
+        if (f.x > maxX) maxX = f.x;
+        if (f.y < minY) minY = f.y;
+        if (f.y > maxY) maxY = f.y;
+        n++;
+      }
+      if (n > 1) {
+        var span = maxX - minX, vspan = maxY - minY;
+        z = U.clamp(1300 / (span + vspan * 0.55 + 660), 1, 1.26);
+        px = U.clamp((minX + maxX) * 0.5 - W / 2, -200, 200) * 0.5;
+        py = U.clamp((minY + maxY) * 0.5 - H / 2, -140, 140) * 0.3;
+      }
+    }
+    cam.z = U.damp(cam.z || 1, z, 2.6, dt);
+    cam.px = U.damp(cam.px || 0, px, 2.6, dt);
+    cam.py = U.damp(cam.py || 0, py, 2.6, dt);
   };
 
   G.hazardCheck = function (f) {
@@ -623,8 +704,9 @@
       color: big ? '#8d6bff' : (U.pick(['#7fd8a0', '#e0a050', '#ff7a8a', '#8fa8ff'])),
       accessory: big ? 'none' : U.pick(['none', 'headband', 'cat']),
       x: x, y: 80,
-      scaleBase: this.settings.damage > 1.4 ? 0.95 : 1
+      scaleBase: 0.62
     });
+    z.zombieSize = big ? 1.05 + sv.wave * 0.012 : 0.66 + sv.wave * 0.008;
     z.maxHp = Math.round((big ? 46 : 16) * (1 + sv.wave * 0.22));
     z.hp = z.maxHp;
     z.weapon = SD.Weapons.byId[big ? 'hammer' : 'dagger'];
@@ -808,6 +890,13 @@
   G.finishRound = function () {
     var w = this.koWinner;
     if (w) this.scores[w.index === 0 ? 0 : 1]++;
+    // ∞ rounds: keep the win counters and go again until the player quits
+    if (!(this.match.rounds > 0)) {
+      this.round++;
+      this.state = 'playing';
+      this.startRound(false);
+      return;
+    }
     var need = Math.ceil((this.match.rounds || 1) / 2);
     var done = this.scores[0] >= need || this.scores[1] >= need;
     if (done) {
@@ -960,6 +1049,13 @@
     var sh = this.shake;
     var sx = sh ? U.rand(-sh, sh) : 0, sy = sh ? U.rand(-sh, sh) : 0;
     ctx.translate(sx, sy);
+    // dynamic framing: zoom in as the duel gets close
+    var cz = cam.z || 1;
+    if (cz > 1.001 || cam.px || cam.py) {
+      ctx.translate(W / 2, H / 2);
+      ctx.scale(cz, cz);
+      ctx.translate(-W / 2 - (cam.px || 0), -H / 2 - (cam.py || 0));
+    }
     // subtle camera punch
     if (cam.kick > 0.2) {
       var k = cam.kick * 0.0015;
@@ -1047,58 +1143,90 @@
     var L = this.stickLayout();
     var n = this.match && this.match.mode === 'pvp' ? 2 : 1;
     for (var i = 0; i < n; i++) {
-      if (i === 1 && this.match.mode === 'pvc') continue;
       var base = i === 0 ? L.p1 : L.p2;
       var st = this.sticks[i];
       var f = this.players[i];
+      var col = f ? f.color : '#fff';
+      var on = st.active;
+      var jc = f ? (f.jumpCharge || 0) : 0;
+      var sc = f ? (f.shieldCharge || 0) : 0;
       ctx.save();
-      // base ring
-      ctx.globalAlpha = 0.5;
-      ctx.strokeStyle = 'rgba(255,255,255,.35)';
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(base.x, base.y, L.r, 0, U.TAU); ctx.stroke();
-      ctx.globalAlpha = 0.14;
-      ctx.fillStyle = '#fff';
+
+      // base disc
+      ctx.globalAlpha = on ? 0.5 : 0.3;
+      ctx.fillStyle = 'rgba(4,8,16,.55)';
       ctx.beginPath(); ctx.arc(base.x, base.y, L.r, 0, U.TAU); ctx.fill();
-      // direction ticks
-      ctx.globalAlpha = 0.4;
-      ctx.strokeStyle = '#ffd166';
-      ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(base.x, base.y + L.r * 0.55); ctx.lineTo(base.x, base.y + L.r * 0.92); ctx.stroke();
+      ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = U.rgba(col, on ? 0.85 : 0.45);
+      ctx.lineWidth = on ? 3.5 : 2.5;
+      ctx.beginPath(); ctx.arc(base.x, base.y, L.r, 0, U.TAU); ctx.stroke();
+
+      // jump charge arc (upper half)
       ctx.globalAlpha = 1;
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = 'rgba(255,255,255,.13)';
+      ctx.beginPath(); ctx.arc(base.x, base.y, L.r + 7, -Math.PI * 0.8, -Math.PI * 0.2); ctx.stroke();
+      if (jc > 0.005) {
+        ctx.strokeStyle = jc >= 1 ? '#ffe14d' : '#ffcf4d';
+        ctx.beginPath();
+        ctx.arc(base.x, base.y, L.r + 7, -Math.PI * 0.8, -Math.PI * 0.8 + Math.PI * 0.6 * jc);
+        ctx.stroke();
+      }
+      // shield charge arc (lower half)
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = 'rgba(255,255,255,.13)';
+      ctx.beginPath(); ctx.arc(base.x, base.y, L.r + 7, Math.PI * 0.2, Math.PI * 0.8); ctx.stroke();
+      if (sc > 0.005) {
+        ctx.strokeStyle = sc >= 1 ? '#8ff0ff' : '#4fd8ff';
+        ctx.beginPath();
+        ctx.arc(base.x, base.y, L.r + 7, Math.PI * 0.2, Math.PI * 0.2 + Math.PI * 0.6 * sc);
+        ctx.stroke();
+      }
+      // arrows: up = jump, down = shield
+      ctx.globalAlpha = jc > 0 ? 0.95 : 0.4;
+      ctx.fillStyle = '#ffcf4d';
+      U.poly(ctx, [[base.x, base.y - L.r - 18], [base.x - 8, base.y - L.r - 6], [base.x + 8, base.y - L.r - 6]]);
+      ctx.fill();
+      ctx.globalAlpha = sc > 0 ? 0.95 : 0.4;
+      ctx.fillStyle = '#4fd8ff';
+      U.poly(ctx, [[base.x, base.y + L.r + 18], [base.x - 8, base.y + L.r + 6], [base.x + 8, base.y + L.r + 6]]);
+      ctx.fill();
+
       // knob
-      var kx = base.x + (st.active ? st.dx : 0) * L.r;
-      var ky = base.y + (st.active ? st.dy : 0) * L.r;
-      var kg = ctx.createRadialGradient(kx - 6, ky - 8, 2, kx, ky, L.r * 0.52);
-      kg.addColorStop(0, 'rgba(255,255,255,.9)');
-      kg.addColorStop(1, 'rgba(255,255,255,.28)');
+      ctx.globalAlpha = 1;
+      var kx = base.x + (on ? st.dx : 0) * L.r * 0.72;
+      var ky = base.y + (on ? st.dy : 0) * L.r * 0.72;
+      var kg = ctx.createRadialGradient(kx - 6, ky - 8, 2, kx, ky, L.r * 0.5);
+      kg.addColorStop(0, 'rgba(255,255,255,.95)');
+      kg.addColorStop(1, U.rgba(col, 0.45));
       ctx.fillStyle = kg;
-      ctx.beginPath(); ctx.arc(kx, ky, L.r * 0.46, 0, U.TAU); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(kx, ky, L.r * 0.46, 0, U.TAU); ctx.stroke();
+      ctx.beginPath(); ctx.arc(kx, ky, L.r * 0.44, 0, U.TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(kx, ky, L.r * 0.44, 0, U.TAU); ctx.stroke();
+
       // labels
-      ctx.fillStyle = 'rgba(255,255,255,.55)';
-      ctx.font = '800 11px sans-serif';
+      ctx.globalAlpha = 0.6;
+      ctx.fillStyle = '#fff';
+      ctx.font = '800 11px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(i === 0 ? 'P1' : 'P2', base.x, base.y - L.r - 10);
-      ctx.fillText('DOWN = SHIELD', base.x, base.y + L.r + 16);
+      ctx.fillText(i === 0 ? 'P1' : 'P2', base.x, base.y - L.r - 26);
 
       // skill button
       var sb = i === 0 ? L.s1 : L.s2;
       var ch = f ? f.charge : 0;
+      ctx.globalAlpha = 1;
       ctx.beginPath(); ctx.arc(sb.x, sb.y, sb.r, 0, U.TAU);
-      ctx.fillStyle = ch >= 1 ? 'rgba(255,190,70,.28)' : 'rgba(255,255,255,.08)';
+      ctx.fillStyle = ch >= 1 ? 'rgba(255,190,70,.32)' : 'rgba(255,255,255,.08)';
       ctx.fill();
       ctx.strokeStyle = ch >= 1 ? '#ffcf4d' : 'rgba(255,255,255,.25)';
       ctx.lineWidth = 3;
       ctx.stroke();
-      // charge arc
       ctx.beginPath();
       ctx.arc(sb.x, sb.y, sb.r - 1, -Math.PI / 2, -Math.PI / 2 + U.TAU * ch);
       ctx.strokeStyle = ch >= 1 ? '#ffe08a' : '#7fd8ff';
       ctx.lineWidth = 4;
       ctx.stroke();
-      // bolt icon
       ctx.fillStyle = ch >= 1 ? '#fff4cf' : 'rgba(255,255,255,.65)';
       U.poly(ctx, [[sb.x + 2, sb.y - 12], [sb.x - 7, sb.y + 2], [sb.x - 1, sb.y + 2], [sb.x - 4, sb.y + 13], [sb.x + 8, sb.y - 3], [sb.x + 2, sb.y - 3]]);
       ctx.fill();

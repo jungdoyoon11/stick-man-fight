@@ -53,7 +53,7 @@
     if (setup) {
       UI.state.mode = setup.mode || 'pvc';
       UI.state.difficulty = setup.difficulty || 'normal';
-      UI.state.rounds = setup.rounds || 1;
+      UI.state.rounds = setup.rounds === undefined ? 1 : setup.rounds;
     }
 
     UI.buildMapGrid();
@@ -109,6 +109,13 @@
 
   UI.bindNav = function () {
     var self = this;
+    document.querySelectorAll('[data-mode-card]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        UI.state.mode = b.getAttribute('data-mode-card');
+        UI.applySetupUI();
+        UI.updateMatchPreview();
+      });
+    });
     document.querySelectorAll('[data-go]').forEach(function (b) {
       b.addEventListener('click', function () {
         SD.Audio.play('click');
@@ -402,19 +409,20 @@
     var el = $('matchPreview');
     if (!el) return;
     var map = UI.state.mapId ? SD.Maps.get(UI.state.mapId) : null;
-    var modeTxt = UI.state.mode === 'pvc' ? ('1P vs CPU · ' + (UI.state.difficulty === 'easy' ? '쉬움' : UI.state.difficulty === 'hard' ? '어려움' : '보통'))
-      : UI.state.mode === 'pvp' ? '2P 로컬 대전' : '서바이벌';
+    var modeTxt = UI.state.mode === 'pvc' ? ('1 PLAYER · ' + (UI.state.difficulty === 'easy' ? '쉬움' : UI.state.difficulty === 'hard' ? '어려움' : '보통'))
+      : UI.state.mode === 'pvp' ? '2 PLAYERS 로컬 대전' : 'SURVIVAL';
     el.innerHTML = '<b>' + modeTxt + '</b><br>' +
       (map ? map.name + ' · ' + map.ko : '랜덤 아레나') +
-      (UI.state.mode !== 'survival' ? (' · ' + UI.state.rounds + '라운드') : '') +
+      (UI.state.mode !== 'survival' ? (' · ' + (UI.state.rounds > 0 ? UI.state.rounds + '라운드' : '무제한 라운드 ∞')) : '') +
       (UI.settings.doubleTrouble ? ' · 더블 트러블' : '');
   };
 
   UI.startMatch = function () {
+    var rounds = UI.state.mode === 'survival' ? 0 : UI.state.rounds;
     var cfg = {
       mode: UI.state.mode,
       difficulty: UI.state.difficulty,
-      rounds: UI.state.rounds,
+      rounds: rounds === 0 && UI.state.mode !== 'survival' ? 0 : rounds,
       mapId: UI.state.mapId,
       p1: { color: UI.custom.p1.color, accessory: UI.custom.p1.accessory, name: UI.custom.p1.name || 'P1' },
       p2: { color: UI.custom.p2.color, accessory: UI.custom.p2.accessory, name: UI.custom.p2.name || 'P2' },
@@ -438,8 +446,8 @@
     if (hint) {
       var touch = g.isTouch || UI.settings.touch === 'on';
       hint.textContent = touch
-        ? '드래그 : 이동·조준    ·    아래로 홀드 : 실드    ·    놓기 : 스킬'
-        : 'WASD : 이동·조준    ·    S 홀드 : 실드    ·    F / Space : 스킬    ·    ESC : 일시정지';
+        ? '위로 밀어 점프 · 아래로 밀어 실드 · 조이스틱을 놓으면 스킬'
+        : 'WASD 이동·조준 · W 점프 · S 실드 · F/Space 스킬 · ESC 일시정지';
       hint.classList.add('show');
       if (UI._hintT) clearTimeout(UI._hintT);
       UI._hintT = setTimeout(function () { hint.classList.remove('show'); }, 7000);
@@ -734,7 +742,7 @@
     { key: 'superJump', type: 'bool', name: '슈퍼 점프', desc: '점프 높이가 크게 증가합니다.' },
     {
       key: 'rounds', type: 'seg', name: '라운드 수', desc: '승리 라운드 수의 과반을 먼저 차지하면 매치 승리.',
-      options: [{ v: 1, t: '1' }, { v: 3, t: '3' }, { v: 5, t: '5' }]
+      options: [{ v: 1, t: '1' }, { v: 3, t: '3' }, { v: 5, t: '5' }, { v: 0, t: '∞' }]
     },
     {
       key: 'touch', type: 'seg', name: '터치 조이스틱', desc: '모바일에서 자동 표시. PC에서도 강제로 켤 수 있습니다.',
@@ -914,10 +922,11 @@
         '<div><span>WAVE</span><b>' + g.survival.wave + '</b></div>';
     } else {
       var w = g.koWinner;
-      kicker.textContent = 'MATCH RESULT';
+      var inf = !!(g.match && !(g.match.rounds > 0));
+      kicker.textContent = inf ? 'MATCH RESULT · ∞' : 'MATCH RESULT';
       if (w) {
         title.textContent = w.name + ' WINS';
-        sub.textContent = g.scores[0] + ' : ' + g.scores[1] + '  ·  ' + (g.map ? g.map.name : '');
+        sub.textContent = g.scores[0] + ' : ' + g.scores[1] + '  ·  ' + (g.map ? g.map.name : '') + (inf ? '  ·  ' + g.round + ' ROUNDS' : '');
       } else {
         title.textContent = 'DRAW';
         sub.textContent = '무승부';
@@ -942,6 +951,7 @@
       p1charge: $('p1charge'), p2charge: $('p2charge'),
       p1name: $('p1name'), p2name: $('p2name'),
       timer: $('timer'), pips: $('roundPips'),
+      scoreL: $('scoreL'), scoreR: $('scoreR'), roundBadge: $('roundBadge'),
       hudMap: $('hudMap'),
       svHud: $('survivalHud'), svScore: $('svScore'), svWave: $('svWave'), svKills: $('svKills'),
       p1hud: qs('.fhud.p1'), p2hud: qs('.fhud.p2'),
@@ -991,9 +1001,11 @@
       }
     }
     if (el.pips) {
+      var infinite = !!(g.match && !(g.match.rounds > 0));
       var total = g.match ? g.match.rounds : 1;
-      var need = Math.ceil(total / 2);
-      var key = need + ':' + g.scores[0] + ':' + g.scores[1];
+      var need = infinite ? 0 : Math.ceil(total / 2);
+      el.pips.style.display = infinite ? 'none' : '';
+      var key = need + ':' + g.scores[0] + ':' + g.scores[1] + ':' + (infinite ? 1 : 0);
       if (key !== UI._pipKey) {
         UI._pipKey = key;
         var html = '';
@@ -1006,6 +1018,13 @@
         }
         el.pips.innerHTML = html;
       }
+    }
+    if (el.scoreL) el.scoreL.textContent = g.scores ? g.scores[0] : 0;
+    if (el.scoreR) el.scoreR.textContent = g.scores ? g.scores[1] : 0;
+    if (el.roundBadge) {
+      var inf2 = !!(g.match && !(g.match.rounds > 0));
+      var badge = inf2 ? '∞' : ('R' + (g.round || 1));
+      if (UI._badge !== badge) { UI._badge = badge; el.roundBadge.textContent = badge; }
     }
     if (el.hudMap && g.map) {
       var mn = g.map.name.toUpperCase();

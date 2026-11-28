@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#0a0c12">
+<meta name="theme-color" content="#0a0d16">
 <meta name="description" content="Supreme Duelist Stickman - 광고 없는 2D 래그돌 스틱맨 대전. 66개 무기, 21개 맵, 1P/2P/서바이벌.">
 <title>Supreme Duelist Stickman</title>
 <link rel="stylesheet" href="style.css">
@@ -16,22 +16,33 @@
   <!-- ============ HUD ============ -->
   <div id="hud" class="hud hidden">
     <div class="hud-top">
-      <div class="fhud p1">
-        <div class="fhud-row"><span class="tag">P1</span><span class="fname" id="p1name">PLAYER 1</span></div>
-        <div class="hpbar"><i id="p1hp"></i><b class="hpchip" id="p1hpnum">100</b></div>
-        <div class="chargebar"><i id="p1charge"></i></div>
+      <div class="fhud p1" id="p1hud">
+        <div class="avatar">P1</div>
+        <div class="fcol">
+          <div class="fhud-row"><span class="fname" id="p1name">PLAYER 1</span><span class="hpchip" id="p1hpnum">100</span></div>
+          <div class="hpbar"><i id="p1hp"></i></div>
+          <div class="chargebar"><i id="p1charge"></i></div>
+        </div>
       </div>
 
       <div class="round-info">
+        <div class="score-badge">
+          <b class="sc l" id="scoreL">0</b>
+          <span class="rb" id="roundBadge">R1</span>
+          <b class="sc r" id="scoreR">0</b>
+        </div>
         <div class="pips" id="roundPips"></div>
         <div class="timer" id="timer">60</div>
         <div class="mapname" id="hudMap">REBIRTH</div>
       </div>
 
-      <div class="fhud p2">
-        <div class="fhud-row"><span class="fname" id="p2name">PLAYER 2</span><span class="tag">P2</span></div>
-        <div class="hpbar"><i id="p2hp"></i><b class="hpchip" id="p2hpnum">100</b></div>
-        <div class="chargebar"><i id="p2charge"></i></div>
+      <div class="fhud p2" id="p2hud">
+        <div class="fcol right">
+          <div class="fhud-row"><span class="hpchip" id="p2hpnum">100</span><span class="fname" id="p2name">PLAYER 2</span></div>
+          <div class="hpbar rev"><i id="p2hp"></i></div>
+          <div class="chargebar rev"><i id="p2charge"></i></div>
+        </div>
+        <div class="avatar">P2</div>
       </div>
     </div>
 
@@ -59,23 +70,33 @@
     <section class="screen active" id="scr-menu">
       <div class="menu-wrap">
         <div class="brand">
-          <div class="brand-kicker">N O &nbsp; A D S &nbsp;·&nbsp; J U S T &nbsp; D U E L</div>
-          <h1><span>SUPREME</span><span class="accent">DUELIST</span></h1>
-          <div class="brand-sub">STICKMAN <i>·</i> 66 WEAPONS <i>·</i> 21 ARENAS</div>
+          <div class="brand-kicker">NO ADS · JUST DUEL</div>
+          <h1><span class="t1">SUPREME</span><span class="t2">DUELIST</span><span class="t3">STICKMAN</span></h1>
         </div>
-        <div class="menu-actions">
-          <button class="btn primary big" data-go="setup"><span class="ico">⚔</span><span class="lbl">대전 시작<small>FIGHT NOW</small></span><span class="arrow">→</span></button>
-          <div class="menu-grid">
-            <button class="btn ghost" data-go="weapons"><span class="ico">🗡</span><span class="lbl">무기 필터<small>WEAPON POOL</small></span></button>
-            <button class="btn ghost" data-go="custom"><span class="ico">🎨</span><span class="lbl">꾸미기<small>SKIN &amp; HATS</small></span></button>
-            <button class="btn ghost" data-go="settings"><span class="ico">⚙</span><span class="lbl">설정<small>OPTIONS</small></span></button>
-            <button class="btn ghost" id="btnHelp"><span class="ico">?</span><span class="lbl">조작법<small>HOW TO PLAY</small></span></button>
-          </div>
+
+        <div class="mode-cards">
+          <button class="mode-card mc-red" data-go="setup" data-mode-card="pvc">
+            <span class="mc-ico">⚔</span>
+            <b>1 PLAYER</b>
+            <small>CPU와 1:1 대결</small>
+          </button>
+          <button class="mode-card mc-blue" data-go="setup" data-mode-card="pvp">
+            <span class="mc-ico">🤝</span>
+            <b>2 PLAYERS</b>
+            <small>한 화면에서 둘이서</small>
+          </button>
+          <button class="mode-card mc-purple" data-go="setup" data-mode-card="survival">
+            <span class="mc-ico">💀</span>
+            <b>SURVIVAL</b>
+            <small>끝없는 좀비 웨이브</small>
+          </button>
         </div>
-        <div class="menu-foot">
-          <span id="poolSummary">66 / 66 무기 활성화</span>
-          <span class="dot">·</span>
-          <span>v1.0 · 오프라인 · GitHub Pages</span>
+
+        <div class="menu-bar">
+          <button class="bar-btn" data-go="weapons"><span class="bi">🗡</span><b>무기 필터</b><small id="poolSummary">66 / 66</small></button>
+          <button class="bar-btn" data-go="custom"><span class="bi">🎨</span><b>스킨·장신구</b><small>SKIN</small></button>
+          <button class="bar-btn" data-go="settings"><span class="bi">⚙</span><b>설정</b><small>OPTIONS</small></button>
+          <button class="bar-btn" id="btnHelp"><span class="bi">?</span><b>조작법</b><small>HOW TO</small></button>
         </div>
       </div>
     </section>
@@ -112,6 +133,7 @@
                 <button data-rounds="1" class="on">1</button>
                 <button data-rounds="3">3</button>
                 <button data-rounds="5">5</button>
+                <button data-rounds="0" class="inf">∞</button>
               </div>
             </div>
             <div class="field">
@@ -235,27 +257,26 @@
         <div class="help-card">
           <h4>📱 터치 / 모바일</h4>
           <ul>
-            <li><b>조이스틱 드래그</b> — 이동 + 무기 조준. 위로 밀면 점프·활공</li>
-            <li><b>아래로 홀드</b> — 에너지 실드 (피해·넉백 감소)</li>
+            <li><b>조이스틱</b> — 기울인 방향으로 이동하고 무기를 그 방향으로 휘두릅니다.</li>
+            <li><b>위로 홀드</b> — 노란 <b>점프 링</b>이 차면 점프 (공중에서는 활공)</li>
+            <li><b>아래로 홀드</b> — 파란 <b>실드 링</b>이 차면 에너지 실드</li>
             <li><b>조이스틱 놓기</b> — 충전된 무기 스킬 발동</li>
-            <li><b>스킬 버튼</b> — 스킬 즉시 발동</li>
           </ul>
         </div>
         <div class="help-card">
           <h4>⌨️ PC 키보드</h4>
           <ul>
-            <li><b>P1</b> W A S D 이동/조준, S 홀드 = 실드, F 또는 Space = 스킬</li>
-            <li><b>P2</b> 방향키 이동/조준, ↓ 홀드 = 실드, Enter 또는 / = 스킬</li>
+            <li><b>P1</b> W A S D 이동/조준, W 점프, S 홀드 실드, F 또는 Space 스킬</li>
+            <li><b>P2</b> 방향키, ↑ 점프, ↓ 홀드 실드, Enter 또는 / 스킬</li>
             <li><b>ESC</b> 일시정지 · <b>R</b> 재시작</li>
           </ul>
         </div>
         <div class="help-card">
           <h4>⚔ 규칙</h4>
           <ul>
-            <li>무기를 상대에게 계속 겨누면 자동으로 휘둘러집니다.</li>
-            <li>스킬 게이지는 시간이 지나면 차오르고, 타격할 때 더 빨리 찹니다.</li>
-            <li>상대 체력을 0으로 만들거나 낙사시키면 라운드 승리.</li>
-            <li>서바이벌: 끝없이 몰려오는 좀비를 처치하며 점수를 쌓으세요.</li>
+            <li>무기를 상대에게 겨누면 자동으로 휘둘러집니다.</li>
+            <li>부위별 피해: 머리 1.66배 · 몸통 1.33배 · 팔다리 1배</li>
+            <li>무한 라운드(∞)에서는 먼저 나가는 쪽이 이길 때까지 계속됩니다.</li>
           </ul>
         </div>
       </div>

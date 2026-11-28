@@ -1,13 +1,18 @@
 /* ============================================================
    physics.js — capsule bodies vs oriented platforms, motion, rays
+   Sub-stepped motion so fast bodies never tunnel through floors,
+   walls or each other.
    ============================================================ */
 (function () {
   'use strict';
   var SD = window.SD, U = SD.U;
   var P = (SD.Physics = {});
 
+  SD.SCALE = 1.65;        // world scale of the stickman body (see fighter.js)
+
   P.GRAV = 2450;
   P.MAXV = 4200;
+  P.SUBSTEP = 5;          // max world px travelled per collision sub-step
 
   /* ---------- platform motion ---------- */
   P.updatePlatforms = function (map, t, dt) {
@@ -96,47 +101,37 @@
     return Math.abs(lx) <= p.w * 0.5 && Math.abs(ly) <= p.h * 0.5;
   };
 
-  /* Body points: [dx,dy,r] offsets from body origin (hip). */
+  /* Body points: [dx,dy,r] offsets from body origin (hip), unscaled.
+     They match the drawn stickman at scale 1 (feet line at y+46). */
   var BODY_POINTS = [
-    [0, 38, 9],   // feet
-    [0, 22, 9],   // shins
-    [0, 2, 10],   // hip
-    [0, -20, 10], // chest
-    [0, -40, 9]   // head
+    [0, 36, 10],   // feet
+    [0, 18, 9],    // shins
+    [0, 0, 10],    // hip
+    [0, -26, 10],  // chest
+    [0, -40, 9]    // head
   ];
+  P.BODY_POINTS = BODY_POINTS;
 
-  P.moveBody = function (b, platforms, dt, opt) {
+  /* ---------- resolve one position against platforms ---------- */
+  P.resolveBody = function (b, platforms, opt, sc) {
     opt = opt || {};
-    var ground = opt.gravity === undefined ? 1 : opt.gravity;
-    if (opt.gravityOn !== false) b.vy += P.GRAV * ground * dt;
-    b.vy = U.clamp(b.vy, -P.MAXV * 1.6, P.MAXV);
-    b.vx = U.clamp(b.vx, -P.MAXV, P.MAXV);
-
-    // carried by moving platform
-    if (b.groundPlat && b.groundPlat.dx !== undefined) {
-      b.x += b.groundPlat.dx;
-      b.y += b.groundPlat.dy;
-    }
-
-    b.px = b.x; b.py = b.y;
-    b.x += b.vx * dt;
-    b.y += b.vy * dt;
-
-    b.onGround = false;
-    b.groundPlat = null;
-    b.wallHit = 0;
-
+    sc = sc || 1;
     for (var pass = 0; pass < 2; pass++) {
       for (var i = 0; i < platforms.length; i++) {
         var p = platforms[i];
         if (p.visible === false || p.solid === false) continue;
+        // cheap reject
+        var rdx = b.x - p.cx, rdy = b.y - p.cy;
+        var reach = (p.w + p.h) * 0.5 + 60 * sc + 12;
+        if (rdx * rdx + rdy * rdy > reach * reach) continue;
         var ca = Math.cos(-p.angle), sa = Math.sin(-p.angle);
         var pdx = b.px - p.cx, pdy = b.py - p.cy;
         var ply = pdx * sa + pdy * ca;
         var forceUp = ply < -p.h * 0.5 - 2;
         for (var k = 0; k < BODY_POINTS.length; k++) {
           var bp = BODY_POINTS[k];
-          var h = P.circleRect(b.x + bp[0], b.y + bp[1], bp[2], p, forceUp);
+          var shrink = k >= 3 ? (1 - 0.5 * (b.crouch || 0)) : 1;
+          var h = P.circleRect(b.x + bp[0] * sc, b.y + bp[1] * shrink * sc, bp[2] * sc, p, forceUp);
           if (!h) continue;
           b.x += h.nx * h.depth;
           b.y += h.ny * h.depth;
@@ -155,13 +150,46 @@
         }
       }
     }
+  };
 
-    // arena walls
-    if (opt.bounds) {
-      var bd = opt.bounds;
-      if (b.x < bd.left) { b.x = bd.left; if (b.vx < 0) b.vx = -b.vx * 0.35; b.wallHit = 1; }
-      if (b.x > bd.right) { b.x = bd.right; if (b.vx > 0) b.vx = -b.vx * 0.35; b.wallHit = -1; }
-      if (bd.top !== undefined && b.y < bd.top) { b.y = bd.top; if (b.vy < 0) b.vy = 0; }
+  P.resolveBounds = function (b, bd) {
+    if (!bd) return;
+    if (b.x < bd.left) { b.x = bd.left; if (b.vx < 0) b.vx = -b.vx * 0.35; b.wallHit = 1; }
+    if (b.x > bd.right) { b.x = bd.right; if (b.vx > 0) b.vx = -b.vx * 0.35; b.wallHit = -1; }
+    if (bd.top !== undefined && b.y < bd.top) { b.y = bd.top; if (b.vy < 0) b.vy = 0; }
+  };
+
+  P.moveBody = function (b, platforms, dt, opt) {
+    opt = opt || {};
+    var sc = b.scale || 1;
+    var ground = opt.gravity === undefined ? 1 : opt.gravity;
+    if (opt.gravityOn !== false) b.vy += P.GRAV * ground * dt;
+    b.vy = U.clamp(b.vy, -P.MAXV * 1.6, P.MAXV);
+    b.vx = U.clamp(b.vx, -P.MAXV, P.MAXV);
+
+    // carried by moving platform
+    if (b.groundPlat && b.groundPlat.dx !== undefined) {
+      b.x += b.groundPlat.dx;
+      b.y += b.groundPlat.dy;
+    }
+
+    b.onGround = false;
+    b.groundPlat = null;
+    b.wallHit = 0;
+
+    // ---- sub-stepping: never move more than SUBSTEP px per collision pass ----
+    var disp = Math.max(Math.abs(b.vx), Math.abs(b.vy)) * dt;
+    var steps = Math.ceil(disp / (P.SUBSTEP * sc));
+    if (!(steps >= 1)) steps = 1;
+    if (steps > 10) steps = 10;
+    var sdt = dt / steps;
+
+    for (var st = 0; st < steps; st++) {
+      b.px = b.x; b.py = b.y;
+      b.x += b.vx * sdt;
+      b.y += b.vy * sdt;
+      P.resolveBody(b, platforms, opt, sc);
+      if (opt.bounds) P.resolveBounds(b, opt.bounds);
     }
   };
 
@@ -210,6 +238,12 @@
     return best;
   };
 
+  /* True when a straight line between two points is blocked by a platform. */
+  P.lineBlocked = function (x1, y1, x2, y2, platforms, ignore) {
+    var hit = P.ray(x1, y1, x2, y2, platforms, ignore);
+    return !!(hit && hit.t > 0.001 && hit.t < 0.995);
+  };
+
   P.isInsideAny = function (x, y, platforms) {
     for (var i = 0; i < platforms.length; i++) {
       if (P.pointRect(x, y, platforms[i])) return platforms[i];
@@ -225,5 +259,116 @@
     var nx = U.clamp(lx, -hw, hw), ny = U.clamp(ly, -hh, hh);
     var c2 = Math.cos(p.angle), s2 = Math.sin(p.angle);
     return { x: p.cx + nx * c2 - ny * s2, y: p.cy + nx * s2 + ny * c2 };
+  };
+
+  /* ---------- surface queries ---------- */
+  // top surface (walkable) of a platform at its centre
+  P.topOf = function (p) {
+    var c = Math.cos(p.angle), s = Math.sin(p.angle);
+    var hh = p.h * 0.5;
+    return { x: p.cx + hh * s, y: p.cy - hh * c };
+  };
+
+  /**
+   * Nearest walkable top surface under x, searching between y0 and y1.
+   * Returns { y, plat } or null. Handles rotated platforms exactly, so it
+   * also finds ground when the query point already sits inside a platform.
+   */
+  P.surfaceAt = function (x, y0, y1, plats) {
+    var best = null;
+    for (var i = 0; i < plats.length; i++) {
+      var p = plats[i];
+      if (p.visible === false || p.solid === false) continue;
+      var c = Math.cos(p.angle), s = Math.sin(p.angle);
+      var hw = p.w * 0.5, hh = p.h * 0.5;
+      var ax = p.cx + (-hw * c - (-hh) * s), ay = p.cy + (-hw * s + (-hh) * c);
+      var bx = p.cx + (hw * c - (-hh) * s), by = p.cy + (hw * s + (-hh) * c);
+      var loX = Math.min(ax, bx), hiX = Math.max(ax, bx);
+      if (x < loX || x > hiX) continue;
+      var t = (bx - ax) !== 0 ? (x - ax) / (bx - ax) : 0;
+      var yy = ay + (by - ay) * t;
+      if (yy < y0 || yy > y1) continue;
+      if (!best || yy < best.y) best = { y: yy, plat: p };
+    }
+    return best;
+  };
+
+  /**
+   * Lowest bottom face above a point (a ceiling), searched between y0 and y1.
+   * Returns { y, plat } or null.
+   */
+  P.ceilingAt = function (x, y0, y1, plats) {
+    var best = null;
+    for (var i = 0; i < plats.length; i++) {
+      var p = plats[i];
+      if (p.visible === false || p.solid === false) continue;
+      var c = Math.cos(p.angle), s = Math.sin(p.angle);
+      var hw = p.w * 0.5, hh = p.h * 0.5;
+      var ax = p.cx + (-hw * c - hh * s), ay = p.cy + (-hw * s + hh * c);
+      var bx = p.cx + (hw * c - hh * s), by = p.cy + (hw * s + hh * c);
+      var loX = Math.min(ax, bx), hiX = Math.max(ax, bx);
+      if (x < loX || x > hiX) continue;
+      var t = (bx - ax) !== 0 ? (x - ax) / (bx - ax) : 0;
+      var yy = ay + (by - ay) * t;
+      if (yy < y0 || yy > y1) continue;
+      if (!best || yy > best.y) best = { y: yy, plat: p };
+    }
+    return best;
+  };
+
+  /* ---------- body vs body ---------- */  P.capsuleOf = function (f) {
+    var s = (f.pose && f.pose.scale) || f._scale || f.scaleBase || 1;
+    return {
+      x: f.x,
+      top: f.y - 40 * s,
+      bot: f.y + 36 * s,
+      r: 15 * s,
+      s: s
+    };
+  };
+
+  /**
+   * Push overlapping fighters apart so bodies and weapons never pass
+   * through each other. Both capsules stand upright, so the closest
+   * approach is horizontal when they overlap vertically, vertical otherwise.
+   */
+  P.separatePair = function (a, b) {
+    var ca = P.capsuleOf(a), cb = P.capsuleOf(b);
+    var dx = b.x - a.x;
+    var dyt = Math.max(0, Math.max(cb.top - ca.bot, ca.top - cb.bot));
+    var dist = Math.hypot(dx, dyt);
+    var minD = ca.r + cb.r;
+    if (dist >= minD) return false;
+    var overlap = minD - dist;
+    var push = overlap * 0.5;
+    if (dyt > Math.abs(dx)) {
+      // stacked: lift the upper one, settle the lower one
+      if (a.y <= b.y) {
+        a.y -= push;
+        if (a.vy > 0) a.vy *= 0.25;
+      } else {
+        b.y -= push;
+        if (b.vy > 0) b.vy *= 0.25;
+      }
+    } else {
+      var sx = Math.abs(dx) < 0.001 ? (Math.random() < 0.5 ? -1 : 1) : (dx < 0 ? -1 : 1);
+      a.x -= sx * push;
+      b.x += sx * push;
+    }
+    return true;
+  };
+
+  P.separateFighters = function (list) {
+    var any = false;
+    for (var i = 0; i < list.length; i++) {
+      var a = list[i];
+      if (!a.alive) continue;
+      for (var j = i + 1; j < list.length; j++) {
+        var b = list[j];
+        if (!b.alive) continue;
+        if (P.separatePair(a, b)) any = true;
+      }
+    }
+    return any;
   };
 })();

@@ -868,9 +868,11 @@
     theme: { bg: ['#070b18', '#101c34', '#1e3558'], accent: '#4fd8ff', fog: 'rgba(80,180,255,.1)', lava: false },
     bounds: { left: 100, right: 1500 },
     deathY: 930,
-    spawns: [{ x: 735, y: 470 }, { x: 865, y: 470 }],
+    spawns: [{ x: 660, y: 520 }, { x: 940, y: 520 }],
     platforms: [
-      P(800, 700, 300, 26, { style: 'neon', motion: { type: 'pulse', speed: 1.1, phase: 0, threshold: -0.1 } }),
+      // solid safety floor: the vanishing slabs above can never drop a player into the void
+      P(800, 700, 380, 26, { style: 'neon' }),
+      P(800, 610, 200, 18, { style: 'neon', motion: { type: 'pulse', speed: 1.1, phase: 0, threshold: -0.55 } }),
       P(600, 560, 240, 22, { style: 'neon', motion: { type: 'pulse', speed: 1.1, phase: 1.2, threshold: -0.1 } }),
       P(1000, 560, 240, 22, { style: 'neon', motion: { type: 'pulse', speed: 1.1, phase: 1.2, threshold: -0.1 } }),
       P(800, 430, 220, 20, { style: 'neon', motion: { type: 'pulse', speed: 1.1, phase: 2.4, threshold: -0.1 } })
@@ -1022,7 +1024,11 @@
       var a = i / 8 * Math.PI * 2;
       var cx = 800 + Math.cos(a) * 330, cy = 460 + Math.sin(a) * 200;
       var staticOne = (i === 2 || i === 6);
-      plats.push(P(cx, cy, 160, 20, {
+      // the two standing stones sit outside the orbit's sweep so an idle
+      // fighter is never knocked off by a passing platform
+      var px = staticOne ? (i === 2 ? 250 : 1350) : cx;
+      var py = staticOne ? 700 : cy;
+      plats.push(P(px, py, staticOne ? 210 : 160, 20, {
         style: 'gold',
         motion: staticOne ? null : {
           type: 'orbit', pivotX: 800, pivotY: 460, radius: 330, speed: 0.32,
@@ -1035,7 +1041,7 @@
       theme: { bg: ['#0d0a1a', '#1c1630', '#3a2a4a'], accent: '#ffcf6b', fog: 'rgba(200,160,255,.1)', lava: false },
       bounds: { left: 100, right: 1500 },
       deathY: 950,
-      spawns: [{ x: 800, y: 600 }, { x: 800, y: 200 }],
+      spawns: [{ x: 250, y: 690 }, { x: 1350, y: 690 }],
       platforms: plats,
       decor: function (ctx, t) {
         skyGrad(ctx, '#090616', '#181228', '#2e2040');

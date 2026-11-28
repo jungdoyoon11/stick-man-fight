@@ -6,6 +6,10 @@
   var SD = window.SD, U = SD.U;
   var GRAV = 2450;
 
+  /* Body-part damage multipliers (Supreme Duelist Stickman wiki). */
+  var PART_MULT = { head: 1.66, torso: 1.33, limb: 1.0 };
+  SD.PART_MULT = PART_MULT;
+
   var F = (SD.Fighter = function (game, opts) {
     this.game = game;
     this.index = opts.index || 0;
@@ -18,7 +22,7 @@
     this.difficulty = opts.difficulty || 'normal';
     this.weaponId = opts.weaponId || 'sword';
     this.weapon2Id = opts.weapon2Id || null;
-    this.scaleBase = opts.scaleBase || 1;
+    this.scaleBase = (opts.scaleBase || 1) * (SD.SCALE || 1.65);
     this.zombie = !!opts.zombie;
     this.zombieSize = opts.zombieSize || 1;
     this.input = { jx: 0, jy: 0, mx: 0, ax: 0, ay: 0, mag: 0, shield: false, skill: false, jump: false };
@@ -54,6 +58,15 @@
     this.skillFlash = 0;
     this.aimLock = 0;
     this.shielding = false;
+    this.jumpCharge = 0;
+    this.shieldCharge = 0;
+    this.coyote = 0;
+    this.crouching = false;
+    this.crouchAmt = 0;
+    this.recoil = 0;
+    this.aimVel = 0;
+    this.wAng = -0.3;
+    this.spawnGuard = 0;
     this.trail = [];
     this.swingT = 0;
     this.dmgDealt = 0;
@@ -78,6 +91,9 @@
     this.trailPts = [];
     this.tumble = 0; this.stun = 0; this.slowT = 0; this.invuln = 0;
     this.aim = -0.3; this.facing = 1;
+    this.aimVel = 0; this.recoil = 0; this.wAng = -0.3;
+    this.jumpCharge = 0; this.shieldCharge = 0; this.coyote = 0;
+    this.crouching = false; this.crouchAmt = 0;
     this.weaponId = weaponId || this.weaponId;
     this.weapon2Id = weapon2Id || null;
     this.weapon = this.weaponId === 'unarmed' ? SD.Weapons.unarmed : (SD.Weapons.byId[this.weaponId] || SD.Weapons.list[0]);
@@ -146,6 +162,8 @@
     i.skill = !!inp.skill;
     i.jump = !!inp.jump;
     i.jumpHold = !!inp.jumpHold;
+    i.shieldInstant = !!inp.shieldInstant;
+    i.jumpInstant = !!inp.jumpInstant;
   };
 
   /* ------------------------------------------------------------
@@ -164,6 +182,8 @@
     this.fireTimer -= dt;
     this.jumpCd = Math.max(0, this.jumpCd - dt);
     this.skillFlash = Math.max(0, this.skillFlash - dt);
+    if (this.spawnGuard > 0) this.spawnGuard = Math.max(0, this.spawnGuard - dt);
+    if (this.aiBackT > 0) this.aiBackT = Math.max(0, this.aiBackT - dt);
     for (var k in this.hitCd) { if (this.hitCd[k] > 0) this.hitCd[k] -= dt; }
 
     if (this.isCPU) this.think(dt);
@@ -176,34 +196,69 @@
     // stun skips control
     var controlled = this.stun <= 0;
 
-    // aim
+    /* ---- weapon arm: a sprung, weighty swing along the joystick ---- */
+    var mag = Math.hypot(inp.ax, inp.ay);
     if (controlled && this.aimLock <= 0) {
-      var mag = Math.hypot(inp.ax, inp.ay);
-      if (mag > 0.2) {
+      if (mag > 0.18) {
         var na = Math.atan2(inp.ay, inp.ax);
-        this.aim = U.angLerp(this.aim, na, 1 - Math.exp(-22 * dt));
+        var dd = U.angDiff(this.aim, na);
+        var om = 12.5, ze = 0.6;   // spring stiffness / damping -> momentum & overshoot
+        this.aimVel += (om * om * dd - 2 * ze * om * this.aimVel) * dt;
+        this.aimVel = U.clamp(this.aimVel, -26, 26);
+        this.aim += this.aimVel * dt;
+      } else {
+        this.aimVel *= Math.exp(-9 * dt);
+        this.aim += this.aimVel * dt;
       }
-      // keep aim finite
-      if (!isFinite(this.aim)) this.aim = 0;
+      if (!isFinite(this.aim)) { this.aim = 0; this.aimVel = 0; }
     }
     this.facing = Math.cos(this.aim) >= 0 ? 1 : -1;
+    this.wAng = this.aim - this.recoil * 0.9;
 
-    // shield
-    var wantsShield = controlled && inp.shield && st.energyShield !== false && !this.hasBuff('dash');
+    /* ---- charge rings: hold up = jump, hold down = shield / crouch ---- */
+    var downHeld = controlled && (inp.shield || inp.jy > 0.55);
+    var shieldEnabled = st.energyShield !== false;
+    if (downHeld && shieldEnabled) {
+      this.shieldCharge = Math.min(1, this.shieldCharge + dt / (inp.shieldInstant ? 0.02 : 0.15));
+    } else {
+      this.shieldCharge = Math.max(0, this.shieldCharge - dt * 6);
+    }
+    var wantsShield = downHeld && shieldEnabled &&
+      (this.shieldCharge >= 1 || inp.shieldInstant) && !this.hasBuff('dash');
     if (wantsShield !== this.shielding) {
       this.shielding = wantsShield;
       if (wantsShield) SD.Audio.play('shield', true);
     }
+    // low ceiling: duck so the bigger body fits under low platforms
+    this.autoDuck = false;
+    if (this.onGround) {
+      var scd = this._scale || this.uiScale();
+      var feetY2 = this.y + 46 * scd;
+      var ceil = SD.Physics.ceilingAt(this.x, feetY2 - 260 * scd, feetY2 - 30 * scd, g.world.platforms);
+      if (ceil && (feetY2 - ceil.y) < 101 * scd) this.autoDuck = true;
+      if (!this.autoDuck && Math.abs(inp.mx) > 0.2) {
+        var chestY = feetY2 - 90 * scd;
+        var pr = SD.Physics.ray(this.x, chestY, this.x + Math.sign(inp.mx) * 48 * scd, chestY, g.world.platforms);
+        if (pr && pr.plat) {
+          var pb = pr.plat.cy + pr.plat.h * 0.5;
+          if (pb > feetY2 - 101 * scd && pb < feetY2) this.autoDuck = true;
+        }
+      }
+    }
+    var wantCrouch = (downHeld && !shieldEnabled) || this.autoDuck;
+    this.crouching = wantCrouch;
+    this.crouchAmt = U.damp(this.crouchAmt, wantCrouch ? 1 : 0, 14, dt);
 
-    // movement
-    var spd = 340;
+    /* ---- movement: slower, heavier, less twitchy ---- */
+    var spd = 250;
     var bSpeed = this.getBuff('speed');
     if (bSpeed) spd *= bSpeed.factor || 1.3;
     if (this.slowT > 0) spd *= 0.45;
     var slowB = this.getBuff('slow');
     if (slowB) spd *= 0.45;
-    if (this.shielding) spd *= 0.45;
-    if (this.zombie) spd = 150 + 40 * (this.zombieSize - 1);
+    if (this.shielding) spd *= 0.4;
+    if (this.crouching) spd *= 0.7;
+    if (this.zombie) spd = 120 + 30 * (this.zombieSize - 1);
     if (this.stun > 0) spd = 0;
 
     var dash = this.getBuff('dash');
@@ -213,78 +268,129 @@
     var glide = this.getBuff('glide');
 
     if (dash) {
-      this.vx = dash.dirX * dash.speed;
-      this.vy = dash.dirY * dash.speed;
+      this.vx = dash.dirX * dash.speed * 0.75;
+      this.vy = dash.dirY * dash.speed * 0.75;
       this.onGround = false;
       this.facing = dash.dirX >= 0 ? 1 : -1;
       this.aim = Math.atan2(dash.dirY, dash.dirX);
+      this.wAng = this.aim;
+      this.aimVel = 0;
       if (dash.invuln) this.invuln = Math.max(this.invuln, 0.06);
     } else if (drill) {
-      this.vx = Math.cos(this.aim) * drill.speed;
-      this.vy = Math.sin(this.aim) * drill.speed;
+      this.vx = Math.cos(this.aim) * drill.speed * 0.85;
+      this.vy = Math.sin(this.aim) * drill.speed * 0.85;
     } else if (dive) {
       this.vx = U.damp(this.vx, inp.mx * spd, 4, dt);
       this.vy += GRAV * 0.8 * dt;
     } else {
       var gsc = st.gravity === 'off' ? 0 : (st.gravity === 'random' ? (g.gravityScale === undefined ? 1 : g.gravityScale) : 1);
       if (glide) {
-        this.vy = U.damp(this.vy, 165, 5, dt);
+        this.vy = U.damp(this.vy, 150, 5, dt);
         this.onGround = false;
-        this.vx = U.damp(this.vx, inp.mx * (spd * 1.15), 5, dt);
+        this.vx = U.damp(this.vx, inp.mx * (spd * 1.1), 4, dt);
       } else if (fly) {
-        this.vy = U.damp(this.vy, -120 + inp.jy * 260, 4, dt);
-        this.vx = U.damp(this.vx, inp.mx * (spd * 1.35), 5, dt);
+        this.vy = U.damp(this.vy, -120 + inp.jy * 240, 4, dt);
+        this.vx = U.damp(this.vx, inp.mx * (spd * 1.2), 4, dt);
       } else {
         if (gsc > 0) this.vy += GRAV * gsc * dt;
-        else this.vy = U.damp(this.vy, inp.jy * 330, 6, dt);
-        // jump
-        if (controlled && (inp.jump || inp.jy < -0.62)) {
-          if (this.onGround && this.jumpCd <= 0) {
-            this.vy = -760 * (st.superJump ? 1.45 : 1) * (this.zombie ? 0.6 : 1);
-            this.onGround = false;
-            this.jumpCd = 0.12;
-            SD.Audio.play('jump');
-          } else if (!this.onGround && this.jumpFuel > 0 && !this.zombie) {
-            this.vy -= 2050 * dt;
-            this.jumpFuel -= dt * 0.85;
+        else this.vy = U.damp(this.vy, inp.jy * 300, 6, dt);
+
+        // hold UP: fill the jump charge ring, launch when full; glide in the air
+        var upHeld = controlled && (inp.jy < -0.55 || inp.jump);
+        if (upHeld && (this.onGround || this.coyote > 0) && this.jumpCd <= 0) {
+          if (inp.jumpInstant) {
+            this.jump();
+          } else {
+            this.jumpCharge = Math.min(1, this.jumpCharge + dt / 0.18);
+            if (this.jumpCharge >= 1) this.jump();
+          }
+        } else if (upHeld) {
+          this.jumpCharge = Math.max(0, this.jumpCharge - dt * 10);
+          if (this.jumpFuel > 0 && !this.zombie) {
+            this.vy -= 1500 * dt;
+            this.jumpFuel -= dt * 1.1;
             if (Math.random() < 0.2) {
               g.particles.push({
-                type: 'spark', x: this.x + U.rand(-6, 6), y: this.y + 30,
+                type: 'spark', x: this.x + U.rand(-6, 6), y: this.y + 40 * (this._scale || 1),
                 vx: U.rand(-40, 40), vy: U.rand(30, 90), life: 0.3, max: 0.3,
                 size: 2, color: this.color, drag: 2
               });
             }
           }
+        } else {
+          this.jumpCharge = Math.max(0, this.jumpCharge - dt * 10);
         }
-        this.vx = U.damp(this.vx, inp.mx * spd, this.onGround ? 16 : 6.5, dt);
+        this.vx = U.damp(this.vx, inp.mx * spd, this.onGround ? 9 : 3.2, dt);
       }
     }
 
-    // gravity off -> soft cap
-    this.vx = U.clamp(this.vx, -2600, 2600);
-    this.vy = U.clamp(this.vy, -3000, 3000);
+    // soft caps
+    this.vx = U.clamp(this.vx, -1900, 1900);
+    this.vy = U.clamp(this.vy, -2600, 2600);
+
+    // CPU hard ledge clamp: it may leap, but it never walks off the slab it stands on
+    if (this.isCPU && this.onGround && this.groundPlat && Math.abs(this.vx) < 330) {
+      var gp = this.groundPlat;
+      var hw = Math.abs(Math.cos(gp.angle)) * gp.w * 0.5 + Math.abs(Math.sin(gp.angle)) * gp.h * 0.5;
+      var margin = 16 * (this._scale || 1);
+      if (this.x - gp.cx > hw - margin && this.vx > 0) this.vx = 0;
+      if (gp.cx - this.x > hw - margin && this.vx < 0) this.vx = 0;
+    }
 
     // integrate
     var body = this._body || (this._body = { x: this.x, y: this.y, vx: this.vx, vy: this.vy, r: 10, onGround: false });
     body.x = this.x; body.y = this.y; body.vx = this.vx; body.vy = this.vy;
+    body.scale = this._scale || this.uiScale();
+    body.crouch = this.crouchAmt;
     body.groundPlat = this.groundPlat;
     var wasGround = this.onGround;
+    var preX = this.x;
     SD.Physics.moveBody(body, g.world.platforms.slice().concat(g.world.tempPlatforms), dt, {
       gravity: 0, bounds: g.world.bounds, bounce: 0
     });
     this.x = body.x; this.y = body.y; this.vx = body.vx; this.vy = body.vy;
     this.onGround = body.onGround;
     this.groundPlat = body.groundPlat;
+    this._movedX = Math.abs(this.x - preX);
 
     if (this.onGround) {
       this.jumpFuel = 1;
+      this.coyote = 0.1;
       if (!wasGround && this.vy > 200) {
         SD.Audio.play('land');
         g.particles.push({
-          type: 'ring', x: this.x, y: this.y + 44, r: 2, maxR: 26, life: 0.25, max: 0.25,
+          type: 'ring', x: this.x, y: this.y + 46 * (this._scale || 1), r: 2, maxR: 30, life: 0.25, max: 0.25,
           color: 'rgba(255,255,255,.3)', width: 2
         });
       }
+    } else {
+      this.coyote = Math.max(0, this.coyote - dt);
+    }
+
+    // CPU air recovery: glide toward a platform instead of plummeting
+    if (this.isCPU && !this.onGround && this.vy > 150) {
+      var p3 = g.world.platforms;
+      var under3 = SD.Physics.surfaceAt(this.x, this.y + 30, this.y + 900, p3);
+      this.aiGlide = !under3 && this.jumpFuel > 0.1;
+    } else if (this.onGround) {
+      this.aiGlide = false;
+    }
+
+    // CPU unstuck: shove against geometry for a moment, then hop or back off
+    if (this.isCPU && Math.abs(inp.mx) > 0.2 && this._movedX < 1.5) {
+      this.blockT = (this.blockT || 0) + dt;
+      if (this.blockT > 0.35) {
+        if (this.onGround) {
+          this.aiJump = true;
+        } else {
+          // wedged in mid-air against a ledge corner: step away and retry
+          this.aiBackDir = (this._body && this._body.wallHit) || -Math.sign(inp.mx);
+          this.aiBackT = 0.4;
+        }
+        this.blockT = 0;
+      }
+    } else if (this.blockT) {
+      this.blockT = 0;
     }
 
     // world bounds / fall
@@ -314,7 +420,7 @@
     if (this.charge < 1) this._chargeNotified = 0;
 
     // tilt / ragdoll
-    var leanTarget = U.clamp(this.vx * 0.00035, -0.35, 0.35) * this.facing;
+    var leanTarget = U.clamp(this.vx * 0.00055, -0.35, 0.35) * this.facing;
     if (this.shielding) leanTarget *= 0.4;
     if (this.tumble > 0) {
       this.tumble -= dt;
@@ -324,7 +430,7 @@
       this.tilt = U.damp(this.tilt, leanTarget, 8, dt);
       this.spin = 0;
     }
-    this.walkPhase += (Math.min(Math.abs(this.vx), 500) * 0.05 + (this.onGround ? 2.4 : 0)) * dt;
+    this.walkPhase += (Math.min(Math.abs(this.vx), 420) * 0.045 + (this.onGround ? 2.2 : 0)) * dt;
 
     // swing trail — only while actively swinging
     this.swingT += dt;
@@ -353,6 +459,16 @@
     if (!isFinite(this.vy)) this.vy = 0;
     if (!isFinite(this.aim)) this.aim = 0;
     if (!isFinite(this.tilt)) this.tilt = 0;
+  };
+
+  proto.jump = function () {
+    var st = this.game.settings;
+    this.vy = -980 * (st.superJump ? 1.35 : 1) * (this.zombie ? 0.55 : 1);
+    this.onGround = false;
+    this.coyote = 0;
+    this.jumpCharge = 0;
+    this.jumpCd = 0.12;
+    SD.Audio.play('jump');
   };
 
   proto.updateBuffs = function (dt) {
@@ -526,6 +642,8 @@
     }
     SD.Audio.play('shoot', fire.style === 'rocket' ? 'rocket' : (fire.style === 'arrow' ? 'bow' : 'gun'));
     this.charge = Math.min(1, this.charge + 0.02);
+    this.recoil = Math.min(0.5, this.recoil + 0.16);
+    this.aimVel -= 4.2 * this.facing;
   };
 
   proto.meleeCheck = function (w, dt) {
@@ -545,26 +663,32 @@
       var key = 'm' + t.index;
       if (this.hitCd[key] > 0) continue;
       var circles = t.hitCircles();
-      var hit = false, hx = 0, hy = 0;
+      var hit = false, hx = 0, hy = 0, part = null;
+      var plats = g.world.platforms;
       for (var k = 0; k < circles.length; k++) {
         var c = circles[k];
         var q = U.pointSeg(c.x, c.y, hand.x, hand.y, tip.x, tip.y);
         if (q.d < c.r + radius) {
-          hit = true; hx = q.x; hy = q.y;
+          // a weapon cannot reach through a wall/floor
+          if (SD.Physics.lineBlocked(hand.x, hand.y, c.x, c.y, plats)) continue;
+          hit = true; hx = q.x; hy = q.y; part = c.part;
           break;
         }
       }
       if (hit) {
         var dmg = w.dmg * (0.8 + Math.random() * 0.4);
         var kb = w.kb;
+        var wang = this.wAng === undefined ? this.aim : this.wAng;
         var dx = t.x - this.x, dy = (t.y - 10) - this.y;
         var dl = Math.hypot(dx, dy) || 1;
-        var dirX = Math.cos(this.aim) * 0.75 + (dx / dl) * 0.25;
-        var dirY = Math.sin(this.aim) * 0.75 + (dy / dl) * 0.25;
+        var dirX = Math.cos(wang) * 0.75 + (dx / dl) * 0.25;
+        var dirY = Math.sin(wang) * 0.75 + (dy / dl) * 0.25;
         g.damage(t, dmg, {
           x: hx, y: hy, kbX: dirX * kb, kbY: dirY * kb - 70,
-          color: w.skills[0] ? w.skills[0].color : '#fff', source: this, type: 'melee'
+          color: w.skills[0] ? w.skills[0].color : '#fff', source: this, type: 'melee', part: part
         });
+        this.recoil = Math.min(0.5, this.recoil + 0.12);
+        this.aimVel -= 3.2 * this.facing;
         this.hitCd[key] = Math.max(0.16, w.rate);
         this.charge = Math.min(1, this.charge + 0.055);
         SD.Audio.play('swing', 0.2);
@@ -609,23 +733,22 @@
      ------------------------------------------------------------ */
   proto.computePose = function (dt) {
     var tilt = this.tilt, s = this._scale || this.uiScale();
+    var cr = this.crouchAmt || 0;
+    var shrink = 1 - 0.5 * cr;
     var hip = { x: this.x, y: this.y };
     function off(x, y) { var r = U.rotate(x * s, y * s, tilt); return { x: hip.x + r.x, y: hip.y + r.y }; }
-    var chest = off(0, -26);
-    var neck = off(0, -35);
-    var head = off(0, -49);
-    var sh = off(-4 * this.facing, -31);
-    var sh2 = off(4 * this.facing, -31);
+    var chest = off(0, -26 * shrink);
+    var neck = off(0, -35 * shrink);
+    var head = off(0, -49 * shrink);
+    var sh = off(-4 * this.facing, -31 * shrink);
+    var sh2 = off(4 * this.facing, -31 * shrink);
 
-    var mag = Math.hypot(this.input.ax, this.input.ay);
-    var armA = this.aim;
-    // idle weapon droop when not aiming
-    if (mag < 0.2 && !this.isCPU) armA = this.aim + 0.25;
-    var armLen = 34 * s;
+    var armA = this.wAng === undefined ? this.aim : this.wAng;
+    var armLen = 34 * s * (this.shielding ? 1.08 : 1);
     var handT = { x: sh.x + Math.cos(armA) * armLen, y: sh.y + Math.sin(armA) * armLen };
     if (this.getBuff('dash')) {
-      handT.x = sh.x + Math.cos(this.aim) * armLen * 1.15;
-      handT.y = sh.y + Math.sin(this.aim) * armLen * 1.15;
+      handT.x = sh.x + Math.cos(armA) * armLen * 1.15;
+      handT.y = sh.y + Math.sin(armA) * armLen * 1.15;
     }
     var elbow = ik(sh, handT, 20 * s, 20 * s, this.facing > 0 ? 1 : -1);
     var hand = { x: handT.x, y: handT.y };
@@ -687,26 +810,30 @@
     if (!this.pose) this.computePose(0);
     var w = this.weapon;
     var s = this.pose.scale || 1;
+    var ang = this.wAng === undefined ? this.aim : this.wAng;
     if (w && w.hold === 'feet') {
       var f = this.pose.footR;
       var reach = this.weaponReach();
-      return { x: f.x + Math.cos(this.aim) * reach * 0.7, y: f.y + Math.sin(this.aim) * reach * 0.7 };
+      return { x: f.x + Math.cos(ang) * reach * 0.7, y: f.y + Math.sin(ang) * reach * 0.7 };
     }
     var h = this.pose.hand;
     var r = this.weaponReach();
-    return { x: h.x + Math.cos(this.aim) * r, y: h.y + Math.sin(this.aim) * r };
+    return { x: h.x + Math.cos(ang) * r, y: h.y + Math.sin(ang) * r };
   };
 
   proto.hitCircles = function () {
     var p = this.pose || (this.computePose(0), this.pose);
     var s = p.scale || 1;
     return [
-      { x: p.head.x, y: p.head.y, r: 12 * s },
-      { x: p.chest.x, y: p.chest.y, r: 11 * s },
-      { x: p.hip.x, y: p.hip.y, r: 11 * s },
-      { x: p.hand.x, y: p.hand.y, r: 7 * s },
-      { x: p.footR.x, y: p.footR.y, r: 8 * s },
-      { x: p.footL.x, y: p.footL.y, r: 8 * s }
+      { x: p.head.x, y: p.head.y, r: 12 * s, part: 'head' },
+      { x: p.chest.x, y: p.chest.y, r: 11 * s, part: 'torso' },
+      { x: p.sh.x, y: p.sh.y, r: 8 * s, part: 'torso' },
+      { x: p.hip.x, y: p.hip.y, r: 11 * s, part: 'torso' },
+      { x: p.kneeR.x, y: p.kneeR.y, r: 7 * s, part: 'limb' },
+      { x: p.kneeL.x, y: p.kneeL.y, r: 7 * s, part: 'limb' },
+      { x: p.footR.x, y: p.footR.y, r: 8 * s, part: 'limb' },
+      { x: p.footL.x, y: p.footL.y, r: 8 * s, part: 'limb' },
+      { x: p.hand.x, y: p.hand.y, r: 7 * s, part: 'limb' }
     ];
   };
 
@@ -718,6 +845,8 @@
     if (!this.alive) return 0;
     if (this.invuln > 0 && o.type !== 'hazard') return 0;
     var d = dmg;
+    if (o.part && PART_MULT[o.part]) d *= PART_MULT[o.part];
+    this.lastPart = o.part || this.lastPart || null;
     if (this.shielding && o.type !== 'hazard') {
       var incoming = Math.atan2((o.y || this.y) - this.y, (o.x || this.x) - this.x);
       var diff = Math.abs(U.angDiff(this.aim, incoming));
@@ -806,23 +935,83 @@
       if (d > pref + 40) move = toward;
       else if (d < pref - 50) move = -toward * 0.9;
       else move = Math.sin(g.time * 1.7 + this.index) * 0.5;
-      // don't walk off ledges when low ground
-      if (this.onGround && move !== 0) {
-        var aheadX = this.x + move * 34;
-        var foot = { x: aheadX, y: this.y + 46 };
-        var support = false;
-        var plats = g.world.platforms.concat(g.world.tempPlatforms);
-        for (var i = 0; i < plats.length; i++) {
-          if (SD.Physics.circleRect(foot.x, foot.y, 8, plats[i])) { support = true; break; }
+      // never dive after a target that is already falling out of the arena
+      if (!t.onGround && t.y > this.y + 180) move = 0;
+      // ---- ledge / void awareness: bots never walk off a platform ----
+      var plats = g.world.platforms.concat(g.world.tempPlatforms);
+      var sc = this._scale || this.uiScale();
+      var footY = this.y + 46 * sc;
+      var self = this;
+      function landingAhead(dir, dist) {
+        if (!dir) return null;
+        for (var li = 1; li <= 2; li++) {
+          var lx = self.x + dir * (dist * li);
+          var cand = SD.Physics.surfaceAt(lx, footY - 210, footY + 160, plats);
+          if (cand) return cand;
         }
-        if (!support && Math.abs(this.vx) < 100) move = 0;
+        return null;
+      }
+      var dirNow = move > 0 ? 1 : move < 0 ? -1 : 0;
+      if (this.spawnGuard > 0) move = 0;
+      if (this.aiBackT > 0) move = this.aiBackDir || -1;
+
+      // a jump is only allowed when a real landing surface exists ahead
+      if (this.aiJump) {
+        var jdir = dirNow || (t.x > this.x ? 1 : -1);
+        if (!landingAhead(jdir, 110)) {
+          this.aiJump = false;
+          this.aiBackT = 0.35;
+          this.aiBackDir = -jdir;
+        }
+      }
+
+      if (this.onGround && move !== 0) {
+        var look = 24 + Math.abs(this.vx) * 0.12;
+        var safe = !!SD.Physics.surfaceAt(this.x + move * look, footY - 16 * sc, footY + 44 * sc, plats);
+        if (!safe) {
+          var gapToTarget = Math.abs(t.x - this.x);
+          var land = landingAhead(dirNow, 110);
+          if (this.spawnGuard <= 0 && this.jumpCd <= 0 && land && gapToTarget < 360) {
+            this.aiJump = true;
+            move = dirNow * 0.85;
+          } else {
+            move = 0;
+            var here = SD.Physics.surfaceAt(this.x, footY - 16 * sc, footY + 44 * sc, plats);
+            if (here && here.plat) {
+              var pc = here.plat.cx;
+              if (Math.abs(this.x - pc) > Math.max(0, here.plat.w * 0.5 - 40 * sc)) move = this.x > pc ? -0.8 : 0.8;
+            }
+          }
+        }
+      }
+
+      // in the air: never drift past the platform it could still land on
+      if (!this.onGround && move !== 0) {
+        var below = SD.Physics.surfaceAt(this.x, this.y, this.y + 900, plats);
+        var ahead = SD.Physics.surfaceAt(this.x + (move > 0 ? 70 : -70), this.y + 40 * sc, this.y + 900, plats);
+        if (below && !ahead) move = 0;
+      }
+
+      // falling into the void: steer toward the nearest platform
+      if (!this.onGround && this.vy > 140 && !SD.Physics.surfaceAt(this.x, footY, this.y + 900, plats)) {
+        var bestP = null, bd = 1e9;
+        for (var pi = 0; pi < plats.length; pi++) {
+          var pp = plats[pi];
+          if (pp.visible === false || pp.solid === false) continue;
+          var pdx2 = pp.cx - this.x, pdy2 = pp.cy - this.y;
+          var pd2 = pdx2 * pdx2 + pdy2 * pdy2;
+          if (pd2 < bd) { bd = pd2; bestP = pp; }
+        }
+        if (bestP) move = bestP.cx > this.x ? 1 : -1;
       }
       this.aiMove = move;
       this.aiShieldWish = (diff === 'hard' ? 0.5 : diff === 'normal' ? 0.35 : 0.15) * (d < 150 ? 1 : 0.2);
       this.aiShieldOn = Math.random() < this.aiShieldWish * 0.5;
-      this.aiSkillWish = this.charge >= 1 && d < 420 && Math.random() < (diff === 'hard' ? 0.9 : 0.6);
-      if (g.time - (this.aiJumpTime || 0) > 1.2) {
-        if ((t.y < this.y - 70 && Math.random() < 0.5) || (this.onGround && Math.random() < 0.04)) {
+      // skills only when the footing makes it safe (no dashing into the void)
+      var sameFooting = !t.groundPlat || !this.groundPlat || t.groundPlat === this.groundPlat || Math.abs(t.y - this.y) < 90;
+      this.aiSkillWish = this.charge >= 1 && d < 360 && sameFooting && Math.random() < (diff === 'hard' ? 0.9 : 0.6);
+      if (g.time - (this.aiJumpTime || 0) > 1.6) {
+        if (this.onGround && Math.random() < 0.03 && landingAhead(toward, 110)) {
           this.aiJump = true;
           this.aiJumpTime = g.time;
         }
@@ -833,10 +1022,11 @@
     inp.mag = 1;
     inp.mx = this.aiMove || 0;
     inp.jx = inp.mx;
-    inp.jy = inp.ay;
+    inp.jy = 0;
     inp.shield = !!this.aiShieldOn;
     inp.skill = !!this.aiSkillWish;
-    inp.jump = !!this.aiJump;
+    inp.jump = !!this.aiJump || !!this.aiGlide;
+    inp.jumpInstant = !!this.aiJump;
     if (inp.jump) this.aiJump = false;
     if (inp.skill) this.aiSkillWish = false;
     // zombies keep swinging
@@ -861,12 +1051,12 @@
 
     // shadow
     if (this.y < 1400) {
-      var groundY = this.groundShadowY ? this.groundShadowY : this.y + 46;
+      var groundY = this.groundShadowY ? this.groundShadowY : this.y + 46 * s;
       ctx.save();
       ctx.globalAlpha = 0.25;
       ctx.fillStyle = '#000';
       ctx.beginPath();
-      ctx.ellipse(this.x, groundY, 26 * s, 7 * s, 0, 0, U.TAU);
+      ctx.ellipse(this.x, groundY, 30 * s, 8 * s, 0, 0, U.TAU);
       ctx.fill();
       ctx.restore();
     }
@@ -942,7 +1132,7 @@
 
     // shield
     if (this.shielding) {
-      var a = this.aim;
+      var a = this.wAng === undefined ? this.aim : this.wAng;
       ctx.save();
       ctx.translate(this.x + Math.cos(a) * 24 * s, this.y - 18 + Math.sin(a) * 18 * s);
       ctx.rotate(a);
@@ -971,6 +1161,38 @@
       ctx.beginPath(); ctx.arc(0, 0, rr, 0, U.TAU); ctx.fill();
       ctx.fillStyle = '#fff';
       ctx.beginPath(); ctx.arc(0, 0, rr * 0.4, 0, U.TAU); ctx.fill();
+      U.noGlow(ctx);
+      ctx.restore();
+    }
+
+    // ---- jump / shield charge rings (also mirrored on the virtual joystick) ----
+    if (this.jumpCharge > 0.01) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.globalAlpha = 0.85;
+      ctx.strokeStyle = 'rgba(255,255,255,.22)';
+      ctx.lineWidth = 4 * s;
+      ctx.beginPath(); ctx.arc(this.x, this.y + 2 * s, 38 * s, -Math.PI / 2, Math.PI * 1.5); ctx.stroke();
+      ctx.strokeStyle = this.jumpCharge >= 1 ? '#ffe14d' : '#ffcf4d';
+      ctx.shadowColor = '#ffcf4d'; ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y + 2 * s, 38 * s, -Math.PI / 2, -Math.PI / 2 + U.TAU * this.jumpCharge);
+      ctx.stroke();
+      U.noGlow(ctx);
+      ctx.restore();
+    }
+    if (this.shieldCharge > 0.01) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.globalAlpha = 0.85;
+      ctx.strokeStyle = 'rgba(255,255,255,.2)';
+      ctx.lineWidth = 4 * s;
+      ctx.beginPath(); ctx.arc(this.x, this.y + 2 * s, 44 * s, Math.PI / 2, Math.PI * 2.5); ctx.stroke();
+      ctx.strokeStyle = this.shieldCharge >= 1 ? '#8ff0ff' : '#4fd8ff';
+      ctx.shadowColor = '#4fd8ff'; ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y + 2 * s, 44 * s, Math.PI / 2, Math.PI / 2 + U.TAU * this.shieldCharge);
+      ctx.stroke();
       U.noGlow(ctx);
       ctx.restore();
     }
@@ -1007,7 +1229,7 @@
     if (this.input.mag > 0.22 && !w.ranged && this.stun <= 0 && !this.shielding) {
       swing = Math.sin(this.swingT * 16) * 0.07;
     }
-    var ang = this.aim + swing;
+    var ang = (this.wAng === undefined ? this.aim : this.wAng) + swing;
 
     // swing trail
     if (this.trailPts.length > 2) {
