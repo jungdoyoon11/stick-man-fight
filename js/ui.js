@@ -174,14 +174,30 @@
   };
 
   UI.applyLang = function (lang) {
+    lang = lang === 'ko' ? 'ko' : 'en';
+    UI.state.lang = lang;
     qsa('[data-lang-en]').forEach(function (el) {
       var span = el.querySelector('span') || el;
       var txt = lang === 'ko' ? el.getAttribute('data-lang-ko') : el.getAttribute('data-lang-en');
       if (txt) span.textContent = txt;
     });
+    qsa('[data-lang-en-ph]').forEach(function (el) {
+      var ph = el.getAttribute(lang === 'ko' ? 'data-lang-ko-ph' : 'data-lang-en-ph');
+      if (ph) el.setAttribute('placeholder', ph);
+    });
     var lab = $('langLabel');
     if (lab) lab.textContent = lang === 'ko' ? 'KO' : 'EN';
+    // rich-text blocks (HOW TO PLAY) switch through html[lang]
+    if (document.documentElement) document.documentElement.setAttribute('lang', lang);
+    // text this file generates
+    UI.refreshPoolUI();
+    UI.buildHatGrid();
+    UI.syncCustomUI();
+    if (UI.settings) UI.buildSettings();
   };
+
+  UI.isKo = function () { return UI.state.lang === 'ko'; };
+  UI.t = function (en, ko) { return UI.state.lang === 'ko' ? ko : en; };
 
   UI.toggleSound = function () {
     if (!UI.settings) UI.settings = SD.loadSettings();
@@ -380,8 +396,8 @@
     var note = $('poolNote');
     if (note) {
       note.textContent = count === 0
-        ? '모든 무기가 꺼졌습니다 — 맨손 대전으로 진행됩니다.'
-        : count + '개 무기가 랜덤 풀에 포함되어 있습니다.';
+        ? UI.t('All weapons are off — the match runs fists only.', '모든 무기가 꺼졌습니다 — 맨손 대전으로 진행됩니다.')
+        : UI.t(count + ' weapons in the random pool.', count + '개 무기가 랜덤 풀에 포함되어 있습니다.');
     }
     UI.refreshPoolSummary();
     UI.syncWeaponUI();
@@ -704,6 +720,8 @@
     var el = $('readyOverlay');
     if (!el) return;
     el.classList.toggle('open', !!on);
+    // hide the HUD corner icons / round banner behind the veil (style.css)
+    if (document.body) document.body.classList.toggle('ready-open', !!on);
     UI.readyOpen = !!on;
   };
 
@@ -729,8 +747,10 @@
     if (hint) {
       var touch = g.isTouch || UI.settings.touch === 'on';
       hint.textContent = touch
-        ? '위로 밀어 점프 · 아래로 밀어 실드 · 조이스틱을 놓으면 스킬'
-        : 'WASD 이동·조준 · W 점프 · S 실드 · F/Space 스킬 · ESC 일시정지';
+        ? UI.t('Push up to jump · down to shield · release the stick for a skill',
+          '위로 밀어 점프 · 아래로 밀어 실드 · 조이스틱을 놓으면 스킬')
+        : UI.t('WASD move/aim · W jump · S shield · F/Space skill · ESC pause',
+          'WASD 이동·조준 · W 점프 · S 실드 · F/Space 스킬 · ESC 일시정지');
       hint.classList.add('show');
       if (UI._hintT) clearTimeout(UI._hintT);
       UI._hintT = setTimeout(function () { hint.classList.remove('show'); }, 7000);
@@ -801,7 +821,7 @@
       cv.width = 120; cv.height = 110;
       b.appendChild(cv);
       var s = document.createElement('span');
-      s.textContent = h.name;
+      s.textContent = UI.isKo() ? h.name : (h.nameEn || h.name);
       b.appendChild(s);
       b.addEventListener('click', function () {
         var who = UI.state.customWho === 0 ? 'p1' : 'p2';
@@ -1212,27 +1232,81 @@
 
   /* ---------------- settings ---------------- */
   UI.settingDefs = [
-    { key: 'instantKO', type: 'bool', name: '즉시 K.O.', desc: '용암·낙사에 닿으면 즉시 탈락. 끄면 피해를 입고 복귀합니다.' },
-    { key: 'energyShield', type: 'bool', name: '에너지 실드', desc: '아래로 홀드하면 피해와 넉백을 줄이는 실드를 펼칩니다.' },
     {
-      key: 'gravity', type: 'seg', name: '중력', desc: '중력 없음 또는 랜덤 중력으로 공중전을 즐길 수 있습니다.',
-      options: [{ v: 'on', t: '켜기' }, { v: 'off', t: '끄기' }, { v: 'random', t: '랜덤' }]
+      key: 'instantKO', type: 'bool',
+      name: '즉시 K.O.', nameEn: 'INSTANT K.O.',
+      desc: '용암·낙사에 닿으면 즉시 탈락. 끄면 피해를 입고 복귀합니다.',
+      descEn: 'Lava or a fall is an instant knockout. Off: you take damage and respawn.'
     },
-    { key: 'damage', type: 'range', name: '데미지 배율', desc: '1.0x ~ 2.0x', min: 1, max: 2, step: 0.1, fmt: function (v) { return v.toFixed(1) + 'x'; } },
-    { key: 'giantWeapon', type: 'bool', name: '거대 무기', desc: '모든 무기의 크기와 리치가 1.55배로 커집니다.' },
-    { key: 'doubleTrouble', type: 'bool', name: '더블 트러블', desc: '무기를 두 개 장착합니다. 스킬은 각각 충전됩니다.' },
-    { key: 'superJump', type: 'bool', name: '슈퍼 점프', desc: '점프 높이가 크게 증가합니다.' },
-    { key: 'healthbars', type: 'bool', name: '체력바 표시', desc: '머리 위에 떠 있는 체력바를 켜고 끕니다.' },
     {
-      key: 'hand', type: 'seg', name: '조이스틱 손', desc: '1P에서 한 개의 조이스틱이 놓이는 쪽입니다.',
+      key: 'energyShield', type: 'bool',
+      name: '에너지 실드', nameEn: 'ENERGY SHIELD',
+      desc: '아래로 홀드하면 피해와 넉백을 줄이는 실드를 펼칩니다.',
+      descEn: 'Hold down to raise a shield that cuts damage and knockback.'
+    },
+    {
+      key: 'gravity', type: 'seg',
+      name: '중력', nameEn: 'GRAVITY',
+      desc: '중력 없음 또는 랜덤 중력으로 공중전을 즐길 수 있습니다.',
+      descEn: 'Zero-G or random gravity for aerial fights.',
+      options: [{ v: 'on', t: '켜기', tEn: 'ON' }, { v: 'off', t: '끄기', tEn: 'OFF' }, { v: 'random', t: '랜덤', tEn: 'RANDOM' }]
+    },
+    {
+      key: 'damage', type: 'range',
+      name: '데미지 배율', nameEn: 'DAMAGE SCALE',
+      desc: '1.0x ~ 2.0x', descEn: '1.0x ~ 2.0x',
+      min: 1, max: 2, step: 0.1, fmt: function (v) { return v.toFixed(1) + 'x'; }
+    },
+    {
+      key: 'giantWeapon', type: 'bool',
+      name: '거대 무기', nameEn: 'GIANT WEAPONS',
+      desc: '모든 무기의 크기와 리치가 1.55배로 커집니다.',
+      descEn: 'Every weapon grows 1.55× in size and reach.'
+    },
+    {
+      key: 'doubleTrouble', type: 'bool',
+      name: '더블 트러블', nameEn: 'DOUBLE TROUBLE',
+      desc: '무기를 두 개 장착합니다. 스킬은 각각 충전됩니다.',
+      descEn: 'Wield two weapons; each skill charges on its own.'
+    },
+    {
+      key: 'superJump', type: 'bool',
+      name: '슈퍼 점프', nameEn: 'SUPER JUMP',
+      desc: '점프 높이가 크게 증가합니다.',
+      descEn: 'Jump much higher.'
+    },
+    {
+      key: 'healthbars', type: 'bool',
+      name: '체력바 표시', nameEn: 'HEALTHBARS',
+      desc: '머리 위에 떠 있는 체력바를 켜고 끕니다.',
+      descEn: 'Show or hide the health bars floating over the fighters.'
+    },
+    {
+      key: 'hand', type: 'seg',
+      name: '조이스틱 손', nameEn: 'JOYSTICK HAND',
+      desc: '1P에서 한 개의 조이스틱이 놓이는 쪽입니다.',
+      descEn: 'Which side P1\'s floating joystick sits on.',
       options: [{ v: 'right', t: 'RIGHTY' }, { v: 'left', t: 'LEFTY' }]
     },
     {
-      key: 'touch', type: 'seg', name: '터치 조이스틱', desc: '모바일에서 자동 표시. PC에서도 강제로 켤 수 있습니다.',
-      options: [{ v: 'auto', t: '자동' }, { v: 'on', t: '켜기' }, { v: 'off', t: '끄기' }]
+      key: 'touch', type: 'seg',
+      name: '터치 조이스틱', nameEn: 'TOUCH JOYSTICK',
+      desc: '모바일에서 자동 표시. PC에서도 강제로 켤 수 있습니다.',
+      descEn: 'Auto on mobile; can be forced on for PC.',
+      options: [{ v: 'auto', t: '자동', tEn: 'AUTO' }, { v: 'on', t: '켜기', tEn: 'ON' }, { v: 'off', t: '끄기', tEn: 'OFF' }]
     },
-    { key: 'muted', type: 'bool', name: '사운드 음소거', desc: 'Web Audio로 합성된 모든 효과음을 끕니다.' },
-    { key: 'volume', type: 'range', name: '볼륨', desc: '효과음 크기', min: 0, max: 1, step: 0.05, fmt: function (v) { return Math.round(v * 100) + '%'; } }
+    {
+      key: 'muted', type: 'bool',
+      name: '사운드 음소거', nameEn: 'MUTE AUDIO',
+      desc: 'Web Audio로 합성된 모든 효과음을 끕니다.',
+      descEn: 'Turns off every Web Audio effect.'
+    },
+    {
+      key: 'volume', type: 'range',
+      name: '볼륨', nameEn: 'VOLUME',
+      desc: '효과음 크기', descEn: 'Effect volume',
+      min: 0, max: 1, step: 0.05, fmt: function (v) { return Math.round(v * 100) + '%'; }
+    }
   ];
 
   UI.buildSettings = function () {
@@ -1242,9 +1316,12 @@
     UI.settingDefs.forEach(function (d) {
       var row = document.createElement('div');
       row.className = 'setrow';
+      var ko = UI.isKo();
       var info = document.createElement('div');
       info.className = 's-info';
-      info.innerHTML = '<div class="s-name">' + d.name + '</div><div class="s-desc">' + (d.desc || '') + '</div>';
+      var rowName = ko ? d.name : (d.nameEn || d.name);
+      var rowDesc = ko ? (d.desc || '') : (d.descEn || d.desc || '');
+      info.innerHTML = '<div class="s-name">' + rowName + '</div><div class="s-desc">' + rowDesc + '</div>';
       row.appendChild(info);
 
       if (d.type === 'bool') {
@@ -1262,7 +1339,7 @@
         seg.className = 'mini-seg';
         d.options.forEach(function (o) {
           var b = document.createElement('button');
-          b.textContent = o.t;
+          b.textContent = ko ? o.t : (o.tEn || o.t);
           b.dataset.v = String(o.v);
           if (String(UI.settings[d.key]) === String(o.v)) b.classList.add('on');
           b.addEventListener('click', function () {
@@ -1295,7 +1372,7 @@
       list.appendChild(row);
     });
     var reset = $('btnResetSettings');
-    if (reset) reset.addEventListener('click', function () {
+    if (reset) reset.onclick = function () {
       UI.settings = SD.loadSettings();
       for (var k in SD.defaults) UI.settings[k] = SD.defaults[k];
       SD.saveSettings(UI.settings);
@@ -1304,7 +1381,7 @@
       UI.applySettingsRuntime();
       UI.updateMatchPreview();
       SD.Audio.play('click');
-    });
+    };
   };
 
   UI.commitSettings = function () {
@@ -1421,7 +1498,7 @@
     if (kind === 'survival') {
       kicker.textContent = 'SURVIVAL OVER';
       title.textContent = 'GAME OVER';
-      sub.textContent = '좀비에게 둘러싸였습니다. 다시 도전해 보세요.';
+      sub.textContent = UI.t('The zombies got you. Try again.', '좀비에게 둘러싸였습니다. 다시 도전해 보세요.');
       stats.innerHTML = '<div><span>SCORE</span><b>' + U.fmtInt(g.survival.score) + '</b></div>' +
         '<div><span>KILLS</span><b>' + g.survival.kills + '</b></div>' +
         '<div><span>WAVE</span><b>' + g.survival.wave + '</b></div>';
@@ -1434,7 +1511,7 @@
         sub.textContent = g.scores[0] + ' : ' + g.scores[1] + '  ·  ' + (g.map ? g.map.name : '') + (inf ? '  ·  ' + g.round + ' ROUNDS' : '');
       } else {
         title.textContent = 'DRAW';
-        sub.textContent = '무승부';
+        sub.textContent = UI.t('No winner', '무승부');
       }
       var f1 = g.players[0];
       var f2 = g.fighters[1];

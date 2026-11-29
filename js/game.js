@@ -351,7 +351,8 @@
       f.invuln = 0.8;
       f.aim = f.index === 0 ? -0.25 : Math.PI + 0.25;
       f.facing = f.index === 0 ? 1 : -1;
-      f.spawnGuard = f.isCPU ? 0.9 : 0;
+      // easy bots give the newcomer a beat before they close in
+      f.spawnGuard = f.isCPU ? (f.difficulty === 'easy' ? 1.6 : 0.9) : 0;
       if (f.isCPU) f.target = this.players[0];
     }
     // zombies cleared each round in survival

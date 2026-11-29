@@ -187,8 +187,8 @@
 
       <div class="setup-foot">
         <div class="match-preview" id="matchPreview"></div>
-        <button class="sub-chip dark" id="btnQuickRandom">전체 랜덤</button>
-        <button class="sub-chip dark" id="btnQuickMirror">같은 무기</button>
+        <button class="sub-chip dark" id="btnQuickRandom" data-lang-en="RANDOMIZE ALL" data-lang-ko="전체 랜덤">전체 랜덤</button>
+        <button class="sub-chip dark" id="btnQuickMirror" data-lang-en="SAME WEAPON" data-lang-ko="같은 무기">같은 무기</button>
       </div>
 
       <div class="popover" id="mapPopover">
@@ -210,21 +210,21 @@
           <div class="pool-count"><b id="poolCount">66</b> / 66</div>
         </header>
         <div class="pool-tools">
-          <button class="sub-chip" id="btnAllOn">전체 선택</button>
-          <button class="sub-chip" id="btnAllOff">전체 해제</button>
-          <button class="sub-chip" id="btnRand20">랜덤 20개</button>
-          <input class="input search" id="weaponSearch" placeholder="검색: sword, 활, bomb…">
+          <button class="sub-chip" id="btnAllOn" data-lang-en="SELECT ALL" data-lang-ko="전체 선택">전체 선택</button>
+          <button class="sub-chip" id="btnAllOff" data-lang-en="CLEAR ALL" data-lang-ko="전체 해제">전체 해제</button>
+          <button class="sub-chip" id="btnRand20" data-lang-en="RANDOM 20" data-lang-ko="랜덤 20개">랜덤 20개</button>
+          <input class="input search" id="weaponSearch" placeholder="Search: sword, bow, bomb…" data-lang-en-ph="Search: sword, bow, bomb…" data-lang-ko-ph="검색: sword, 활, bomb…">
           <span class="spacer"></span>
           <div class="legend">
-            <i style="--c:#ff4d5e"></i>공격
-            <i style="--c:#38e08a"></i>방어
-            <i style="--c:#b06bff"></i>특수
-            <i style="--c:#49b7ff"></i>소환
+            <i style="--c:#ff4d5e"></i><span data-lang-en="ATK" data-lang-ko="공격">공격</span>
+            <i style="--c:#38e08a"></i><span data-lang-en="DEF" data-lang-ko="방어">방어</span>
+            <i style="--c:#b06bff"></i><span data-lang-en="SPECIAL" data-lang-ko="특수">특수</span>
+            <i style="--c:#49b7ff"></i><span data-lang-en="SUMMON" data-lang-ko="소환">소환</span>
           </div>
         </div>
         <div class="weapon-grid" id="weaponGrid"></div>
         <footer class="sheet-foot">
-          <div class="pool-note" id="poolNote">66개 무기가 랜덤 풀에 포함되어 있습니다.</div>
+          <div class="pool-note" id="poolNote">66 weapons are in the random pool.</div>
           <button class="pill pill-gold small" data-back="setup">DONE</button>
         </footer>
       </div>
@@ -249,15 +249,15 @@
           <div class="custom-preview">
             <canvas id="previewCanvas" width="360" height="460"></canvas>
             <div class="preview-tools">
-              <button class="sub-chip" id="btnPreviewIdle">대기</button>
-              <button class="sub-chip" id="btnPreviewPose">공격</button>
+              <button class="sub-chip" id="btnPreviewIdle" data-lang-en="IDLE" data-lang-ko="대기">대기</button>
+              <button class="sub-chip" id="btnPreviewPose" data-lang-en="ATTACK" data-lang-ko="공격">공격</button>
             </div>
           </div>
           <div class="custom-controls">
             <div class="field">
               <label>COLOR</label>
               <div class="swatches" id="swatches"></div>
-              <label class="inline-color">직접 지정 <input type="color" id="colorPick" value="#1f7bff"></label>
+              <label class="inline-color"><span data-lang-en="CUSTOM COLOR" data-lang-ko="직접 지정">직접 지정</span> <input type="color" id="colorPick" value="#1f7bff"></label>
             </div>
             <div class="field">
               <label>SKIN / HAT</label>
@@ -287,7 +287,7 @@
           <button class="sub-chip" data-go="weapons">WEAPON FILTER</button>
           <button class="sub-chip" id="btnHelp2">HOW TO PLAY</button>
           <span class="spacer"></span>
-          <button class="sub-chip" id="btnResetSettings">기본값으로</button>
+          <button class="sub-chip" id="btnResetSettings" data-lang-en="RESET DEFAULTS" data-lang-ko="기본값으로">기본값으로</button>
           <button class="pill pill-gray small" data-back="menu">DONE</button>
         </footer>
       </div>
@@ -297,32 +297,32 @@
   <!-- ============================ OVERLAYS ============================ -->
   <div class="overlay" id="helpOverlay">
     <div class="modal">
-      <header><h3>조작법 / HOW TO PLAY</h3><button class="close-x" data-close="helpOverlay">✕</button></header>
+      <header><h3><span class="lg-ko">조작법</span><span class="lg-en">HOW TO PLAY</span></h3><button class="close-x" data-close="helpOverlay">✕</button></header>
       <div class="modal-body help-body">
         <div class="help-card">
-          <h4>📱 터치</h4>
+          <h4><span class="lg-ko">📱 터치</span><span class="lg-en">📱 TOUCH</span></h4>
           <ul>
-            <li><b>조이스틱</b> — 화면 아무 곳이나 누르면 그 자리에 조이스틱이 생깁니다. 기울인 방향으로 이동하고 무기를 그 방향으로 휘두릅니다.</li>
-            <li><b>위로 홀드</b> — 노란 링이 차면 점프 (공중에서는 활공)</li>
-            <li><b>아래로 홀드</b> — 파란 링이 차면 실드, 실드를 끄면 웅크리기</li>
-            <li><b>조이스틱 놓기</b> — 충전된 무기 스킬 발동</li>
-            <li><b>RIGHTY / LEFTY</b> — 설정 화면에서 조이스틱 손을 바꿉니다.</li>
+            <li><span class="lg-ko"><b>조이스틱</b> — 화면 아무 곳이나 누르면 그 자리에 조이스틱이 생깁니다. 기울인 방향으로 이동하고 무기를 그 방향으로 휘두릅니다.</span><span class="lg-en"><b>Joystick</b> — touch anywhere and a stick appears there. Lean to move, and your weapon swings that way.</span></li>
+            <li><span class="lg-ko"><b>위로 홀드</b> — 노란 링이 차면 점프 (공중에서는 활공)</span><span class="lg-en"><b>Hold up</b> — the yellow ring fills, then you jump (glide in the air)</span></li>
+            <li><span class="lg-ko"><b>아래로 홀드</b> — 파란 링이 차면 실드, 실드를 끄면 웅크리기</span><span class="lg-en"><b>Hold down</b> — the blue ring fills into a shield; with shield off you crouch instead</span></li>
+            <li><span class="lg-ko"><b>조이스틱 놓기</b> — 충전된 무기 스킬 발동</span><span class="lg-en"><b>Release the stick</b> — fires the charged weapon skill</span></li>
+            <li><span class="lg-ko"><b>RIGHTY / LEFTY</b> — 설정 화면에서 조이스틱 손을 바꿉니다.</span><span class="lg-en"><b>RIGHTY / LEFTY</b> — flips the joystick hand on the setup screen.</span></li>
           </ul>
         </div>
         <div class="help-card">
-          <h4>⌨️ 키보드</h4>
+          <h4><span class="lg-ko">⌨️ 키보드</span><span class="lg-en">⌨️ KEYBOARD</span></h4>
           <ul>
-            <li><b>P1</b> W A S D 이동/조준, W 점프, S 실드, F 또는 Space 스킬</li>
-            <li><b>P2</b> 방향키, ↑ 점프, ↓ 실드, Enter 또는 / 스킬</li>
-            <li><b>ESC</b> 일시정지 · <b>R</b> 재시작</li>
+            <li><span class="lg-ko"><b>P1</b> W A S D 이동/조준, W 점프, S 실드, F 또는 Space 스킬</span><span class="lg-en"><b>P1</b> W A S D move/aim, W jump, S shield, F or Space skill</span></li>
+            <li><span class="lg-ko"><b>P2</b> 방향키, ↑ 점프, ↓ 실드, Enter 또는 / 스킬</span><span class="lg-en"><b>P2</b> arrow keys, ↑ jump, ↓ shield, Enter or / skill</span></li>
+            <li><span class="lg-ko"><b>ESC</b> 일시정지 · <b>R</b> 재시작</span><span class="lg-en"><b>ESC</b> pause · <b>R</b> restart</span></li>
           </ul>
         </div>
         <div class="help-card">
-          <h4>⚔ 규칙</h4>
+          <h4><span class="lg-ko">⚔ 규칙</span><span class="lg-en">⚔ RULES</span></h4>
           <ul>
-            <li>무기를 상대에게 겨누면 자동으로 휘둘러집니다.</li>
-            <li>부위별 피해: 머리 1.66배 · 몸통 1.33배 · 팔다리 1배</li>
-            <li>무한 라운드(∞)에서는 그만둘 때까지 계속됩니다.</li>
+            <li><span class="lg-ko">무기를 상대에게 겨누면 자동으로 휘둘러집니다.</span><span class="lg-en">Point your weapon at the opponent and it swings on its own.</span></li>
+            <li><span class="lg-ko">부위별 피해: 머리 1.66배 · 몸통 1.33배 · 팔다리 1배</span><span class="lg-en">Per-part damage: head ×1.66 · torso ×1.33 · limbs ×1</span></li>
+            <li><span class="lg-ko">무한 라운드(∞)에서는 그만둘 때까지 계속됩니다.</span><span class="lg-en">Endless rounds (∞) keep going until you stop.</span></li>
           </ul>
         </div>
       </div>
@@ -331,12 +331,12 @@
 
   <div class="overlay" id="pauseOverlay">
     <div class="modal small">
-      <header><h3>일시정지</h3><button class="close-x" id="btnResume">✕</button></header>
+      <header><h3 data-lang-en="PAUSED" data-lang-ko="일시정지">일시정지</h3><button class="close-x" id="btnResume">✕</button></header>
       <div class="modal-body pause-list">
-        <button class="pill pill-blue small" id="btnResume2">계속하기</button>
-        <button class="pill pill-gray small" id="btnRestart">다시 시작</button>
-        <button class="pill pill-gray small" id="btnPauseSettings">설정</button>
-        <button class="pill pill-red small" id="btnQuit">메뉴로</button>
+        <button class="pill pill-blue small" id="btnResume2" data-lang-en="RESUME" data-lang-ko="계속하기">계속하기</button>
+        <button class="pill pill-gray small" id="btnRestart" data-lang-en="RESTART" data-lang-ko="다시 시작">다시 시작</button>
+        <button class="pill pill-gray small" id="btnPauseSettings" data-lang-en="SETTINGS" data-lang-ko="설정">설정</button>
+        <button class="pill pill-red small" id="btnQuit" data-lang-en="MAIN MENU" data-lang-ko="메뉴로">메뉴로</button>
       </div>
     </div>
   </div>
@@ -347,7 +347,7 @@
       <div class="result-body">
         <div class="result-kicker" id="resultKicker">ROUND 1</div>
         <h2 id="resultTitle">P1 WINS</h2>
-        <p id="resultSub">완벽한 승리</p>
+        <p id="resultSub"></p>
         <div class="result-stats" id="resultStats"></div>
         <div class="result-actions">
           <button class="pill pill-gold small" id="btnRematch">REMATCH</button>
@@ -366,7 +366,7 @@
     </div>
   </div>
 
-  <div class="rotate-hint" id="rotateHint"><span>📱 기기를 가로로 돌려주세요</span></div>
+  <div class="rotate-hint" id="rotateHint"><span data-lang-en="📱 Rotate your device to landscape" data-lang-ko="📱 기기를 가로로 돌려주세요">📱 기기를 가로로 돌려주세요</span></div>
 </div>
 
 <script src="js/utils.js"></script>

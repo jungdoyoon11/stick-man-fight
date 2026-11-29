@@ -9,16 +9,16 @@
   var A = (SD.Accessories = {});
 
   A.list = [
-    { id: 'none', name: '없음' },
-    { id: 'crown', name: '왕관' },
-    { id: 'headband', name: '닌자 밴드' },
-    { id: 'wizard', name: '마법사 모자' },
-    { id: 'viking', name: '바이킹 투구' },
-    { id: 'halo', name: '천사 링' },
-    { id: 'horns', name: '악마 뿔' },
-    { id: 'shades', name: '선글라스' },
-    { id: 'kabuto', name: '사무라이 투구' },
-    { id: 'cat', name: '고양이 귀' }
+    { id: 'none', name: '없음', nameEn: 'NONE' },
+    { id: 'crown', name: '왕관', nameEn: 'CROWN' },
+    { id: 'headband', name: '닌자 밴드', nameEn: 'HEADBAND' },
+    { id: 'wizard', name: '마법사 모자', nameEn: 'WIZARD HAT' },
+    { id: 'viking', name: '바이킹 투구', nameEn: 'VIKING HELM' },
+    { id: 'halo', name: '천사 링', nameEn: 'HALO' },
+    { id: 'horns', name: '악마 뿔', nameEn: 'DEVIL HORNS' },
+    { id: 'shades', name: '선글라스', nameEn: 'SHADES' },
+    { id: 'kabuto', name: '사무라이 투구', nameEn: 'SAMURAI HELM' },
+    { id: 'cat', name: '고양이 귀', nameEn: 'CAT EARS' }
   ];
 
   A.draw = function (ctx, id, r, opt) {

@@ -69,6 +69,7 @@
     this.spawnGuard = 0;
     this.trail = [];
     this.swingT = 0;
+    this.swRestT = 0;   // CPU (easy) breather between swings
     this.dmgDealt = 0;
     this.kills = 0;
     this.pose = null;
@@ -182,6 +183,7 @@
     this.fireTimer -= dt;
     this.jumpCd = Math.max(0, this.jumpCd - dt);
     this.skillFlash = Math.max(0, this.skillFlash - dt);
+    this.swRestT = Math.max(0, this.swRestT - dt);
     if (this.spawnGuard > 0) this.spawnGuard = Math.max(0, this.spawnGuard - dt);
     if (this.aiBackT > 0) this.aiBackT = Math.max(0, this.aiBackT - dt);
     for (var k in this.hitCd) { if (this.hitCd[k] > 0) this.hitCd[k] -= dt; }
@@ -600,12 +602,15 @@
     var w = this.weapon;
     if (!w) return;
     var engaged = this.input.mag > 0.22 || this.isCPU || this.getBuff('rush');
+    // EASY bot takes a short breather after every swing / shot
+    if (this.swRestT > 0) engaged = false;
+    var gapMul = (this.isCPU && this.difficulty === 'easy') ? 1.7 : 1;
     if (this.shielding) engaged = false;
 
     if (w.ranged && w.fire) {
       if (engaged && this.fireTimer <= 0) {
         this.firePrimary(w, w.fire);
-        this.fireTimer = w.rate * (this.getBuff('rapid') ? 0.5 : 1);
+        this.fireTimer = w.rate * (this.getBuff('rapid') ? 0.5 : 1) * gapMul;
       }
     } else {
       this.meleeCheck(w, dt);
@@ -650,6 +655,8 @@
     var g = this.game;
     var engaged = this.input.mag > 0.22 || this.isCPU;
     if (!engaged && !this.getBuff('spin')) return;
+    // EASY bot: short breather after each landed swing (updateAttack handles guns)
+    if (this.isCPU && this.swRestT > 0) return;
     var hand = this.weaponBase();
     var tip = this.weaponTip();
     var reach = this.weaponReach();
@@ -690,6 +697,7 @@
         this.recoil = Math.min(0.5, this.recoil + 0.12);
         this.aimVel -= 3.2 * this.facing;
         this.hitCd[key] = Math.max(0.16, w.rate);
+        if (this.isCPU && this.difficulty === 'easy') this.swRestT = 0.75;
         this.charge = Math.min(1, this.charge + 0.055);
         SD.Audio.play('swing', 0.2);
       }
@@ -867,14 +875,19 @@
       this.game.particles.push({ type: 'ring', x: this.x, y: this.y - 20, r: 20, maxR: 60, life: 0.3, max: 0.3, color: bubble.color, width: 3 });
     }
     if (this.zombie) d *= 0.9;
+    // an EASY machine hits softer and shoves gently, so a beginner is not
+    // knocked out (or off the arena) before they get their bearings
+    var easyCpu = !!(o.source && o.source.isCPU && o.source.difficulty === 'easy');
+    if (easyCpu) d *= 0.8;
     if (d <= 0) return 0;
+    var kbScale = easyCpu ? 0.6 : 1;
 
     this.hp = Math.max(0, this.hp - d);
     this.dmgTaken = (this.dmgTaken || 0) + d;
     if (o.source && o.source !== this) o.source.dmgDealt = (o.source.dmgDealt || 0) + d;
 
-    this.vx += (o.kbX || 0) * (this.zombie ? 0.5 : 1);
-    this.vy += (o.kbY || 0) * (this.zombie ? 0.5 : 1);
+    this.vx += (o.kbX || 0) * (this.zombie ? 0.5 : 1) * kbScale;
+    this.vy += (o.kbY || 0) * (this.zombie ? 0.5 : 1) * kbScale;
     if (o.stun) this.stun = Math.max(this.stun, o.stun);
     if (d > 7 && !this.zombie) {
       this.tumble = Math.max(this.tumble, Math.min(0.55, d * 0.03));
@@ -913,8 +926,8 @@
 
     var d = Math.hypot(t.x - this.x, t.y - this.y);
     var diff = this.difficulty;
-    var errAmt = diff === 'hard' ? 0.03 : diff === 'easy' ? 0.16 : 0.075;
-    var react = diff === 'hard' ? 0.05 : diff === 'easy' ? 0.24 : 0.12;
+    var errAmt = diff === 'hard' ? 0.03 : diff === 'easy' ? 0.24 : 0.075;
+    var react = diff === 'hard' ? 0.05 : diff === 'easy' ? 0.32 : 0.12;
 
     this.aiTimer = (this.aiTimer || 0) - dt;
     if (this.aiTimer <= 0) {
@@ -930,6 +943,8 @@
       var w = this.weapon || { cat: 'melee' };
       var pref = this.zombie ? 34 : (w.ranged ? 300 : (w.cat === 'hybrid' ? 175 : 78));
       if (this.zombie) pref = 40;
+      // EASY hangs back instead of crowding the player
+      else if (diff === 'easy') pref = w.ranged ? 340 : (w.cat === 'hybrid' ? 215 : 105);
       var toward = t.x > this.x ? 1 : -1;
       var move = 0;
       if (d > pref + 40) move = toward;
@@ -1041,11 +1056,13 @@
       }
 
       this.aiMove = move;
-      this.aiShieldWish = (diff === 'hard' ? 0.5 : diff === 'normal' ? 0.35 : 0.15) * (d < 150 ? 1 : 0.2);
+      if (this.isCPU && diff === 'easy') this.aiMove = move * 0.8;
+      this.aiShieldWish = (diff === 'hard' ? 0.5 : diff === 'normal' ? 0.35 : 0.08) * (d < 150 ? 1 : 0.2);
       this.aiShieldOn = Math.random() < this.aiShieldWish * 0.5;
       // skills only when the footing makes it safe (no dashing into the void)
       var sameFooting = !t.groundPlat || !this.groundPlat || t.groundPlat === this.groundPlat || Math.abs(t.y - this.y) < 90;
-      this.aiSkillWish = this.charge >= 1 && d < 360 && sameFooting && skillRoom && Math.random() < (diff === 'hard' ? 0.9 : 0.6);
+      this.aiSkillWish = this.charge >= 1 && d < 360 && sameFooting && skillRoom &&
+        Math.random() < (diff === 'hard' ? 0.9 : diff === 'easy' ? 0.3 : 0.6);
       if (g.time - (this.aiJumpTime || 0) > 1.6) {
         if (this.onGround && Math.random() < 0.03 && landingAhead(toward, 110)) {
           this.aiJump = true;

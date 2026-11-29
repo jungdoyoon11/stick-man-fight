@@ -790,6 +790,10 @@ html, body {
 .help-card h4 { margin: 0 0 5px; font-size: 12px; font-weight: 900; color: var(--gold); }
 .help-card ul { margin: 0; padding-left: 17px; }
 .help-card li { font-size: 12px; line-height: 1.6; color: #d7def0; }
+
+/* language switch for rich text (bold runs keep their markup) */
+html[lang="en"] .lg-ko { display: none; }
+html:not([lang="en"]) .lg-en { display: none; }
 .pause-list { display: flex; flex-direction: column; gap: 8px; }
 .pause-list .pill { width: 100%; }
 
@@ -845,6 +849,12 @@ html, body {
 }
 .start-btn:active { transform: translateY(5px); box-shadow: inset 0 4px 0 rgba(255, 255, 255, .45), 0 3px 0 #7a3d00; }
 
+/* While the ARE YOU READY? veil is up the HUD behind it would ghost through:
+   the corner SOUND/MENU icons would sit under the ‹ MENU pill and the ROUND n
+   banner would run straight through ARE YOU READY?. Hide just those two. */
+body.ready-open .hud-corner,
+body.ready-open .banner { visibility: hidden; }
+
 .ready-back {
   position: absolute;
   top: max(14px, env(safe-area-inset-top));
@@ -897,4 +907,62 @@ html, body {
   .setup-top { gap: 8px; }
   .skin-row canvas { height: 150px; }
   .ready-inner { gap: 18px; }
+}
+
+/* ------------------------------------------------------------------
+   SHORT LANDSCAPE PHONES (844×390 and similar)
+   Keep the three setup columns side by side and compact enough that the
+   whole screen — FIGHT! included — fits without scrolling.
+   ------------------------------------------------------------------ */
+@media (orientation: landscape) and (max-height: 460px) {
+  .screen { padding: 6px 10px; }
+  #scr-setup { gap: 4px; }
+
+  .setup-top { gap: 6px; flex-wrap: nowrap; }
+  .setup-top .sound-btn,
+  .setup-top .home-btn { font-size: 8px; }
+  .setup-top .sound-btn .ico,
+  .setup-top .home-btn .ico { width: 20px; height: 20px; }
+  .setup-top .sub-chip { padding: 3px 8px; font-size: 9px; gap: 4px; }
+  .setup-top .seg.tabs button { padding: 4px 8px; font-size: 9px; }
+
+  .setup-cols {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr) minmax(0, 1fr);
+    grid-template-areas: "l c r";
+    gap: 6px;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .pcol.blue { grid-area: l; }
+  .ccol { grid-area: c; }
+  .pcol.red { grid-area: r; }
+
+  .pcol { gap: 2px; padding: 4px 5px; border-radius: 12px; }
+  .pcol-head { padding: 2px 6px; font-size: 11px; }
+  .upgrade-tab { padding: 1px 6px; font-size: 8px; }
+  .plabel { margin-top: 0; font-size: 9px; letter-spacing: .6px; }
+  .wselect { height: 22px; font-size: 10px; }
+  .warrow { width: 20px; height: 22px; font-size: 8px; }
+  .ccolor { padding: 2px 6px; font-size: 9px; }
+  .skin-row canvas { height: 165px; }
+  .skarrow { width: 16px; height: 30px; font-size: 9px; }
+  /* colour swatches: one scrollable strip so the panel height never jumps */
+  .swatches.mini { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; padding: 2px; }
+  .cswatch { width: 18px; height: 18px; flex: 0 0 auto; }
+
+  .ccol { gap: 3px; padding: 0; }
+  .map-box { padding: 3px; gap: 1px; border-radius: 12px; }
+  .map-frame { display: flex; justify-content: center; }
+  .map-frame canvas { width: auto; height: auto; max-width: 100%; max-height: 78px; margin: 0 auto; }
+  .map-nav button { width: 22px; height: 18px; font-size: 9px; }
+  .map-nav span { font-size: 10px; }
+  .map-name { font-size: 8px; }
+  .pill-toggle { padding: 2px 8px; font-size: 9px; border-radius: 10px; }
+  .rounds-row .rl { font-size: 8px; }
+  .seg.small button { padding: 2px 8px; font-size: 9px; }
+  .fight-btn { padding: 5px 12px; font-size: 20px; border-radius: 10px; box-shadow: inset 0 2px 0 rgba(255, 255, 255, .5), 0 5px 0 #7a3d00, 0 0 22px rgba(255, 140, 30, .5); }
+
+  .setup-foot { gap: 6px; padding-bottom: 0; }
+  .match-preview { font-size: 8px; flex: 1 1 120px; }
+  .setup-foot .sub-chip { padding: 3px 8px; font-size: 9px; }
 }
