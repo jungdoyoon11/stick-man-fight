@@ -160,7 +160,7 @@
      stickman bodies — thick black outline + flat colour fill
      (Battle of the Red & Blue Agents look)
      ------------------------------------------------------------ */
-  U.STICK = { leg: 6.4, arm: 5.6, torso: 7.6, neck: 5.0, head: 11, out: 3.2, ink: '#08090d' };
+  U.STICK = { leg: 5.8, arm: 5.2, torso: 6.6, neck: 4.8, head: 13.4, out: 3.4, ink: '#08090d' };
 
   function stickSegments(p, kind) {
     var LEG = U.STICK.leg, ARM = U.STICK.arm, TORSO = U.STICK.torso, NECK = U.STICK.neck;

@@ -87,12 +87,15 @@ html, body {
   display: flex; flex-direction: column; align-items: center; gap: 3px;
 }
 .score-badge {
-  display: flex; align-items: center; gap: 7px;
-  padding: 4px 12px 4px 10px;
+  /* the reference keeps the arena clean: a whisper of a score chip, nothing else */
+  display: flex; align-items: center; gap: 6px;
+  padding: 2px 9px 2px 8px;
   border-radius: 999px;
-  background: rgba(6, 9, 16, .62);
-  border: 2px solid rgba(255, 255, 255, .5);
-  box-shadow: 0 3px 10px rgba(0, 0, 0, .45);
+  background: rgba(6, 9, 16, .28);
+  border: 1.5px solid rgba(255, 255, 255, .16);
+  box-shadow: none;
+  opacity: .72;
+  transform: scale(.9);
 }
 .score-badge .sc {
   font-family: var(--display); font-style: italic;
@@ -107,7 +110,7 @@ html, body {
   font-size: 10px; color: #241a05; background: var(--gold);
   border-radius: 999px; padding: 2px 7px;
 }
-.pips { display: flex; gap: 4px; height: 7px; align-items: center; }
+.pips { display: none; }
 .pips i {
   width: 7px; height: 7px; border-radius: 50%;
   background: rgba(255, 255, 255, .22);
@@ -116,8 +119,8 @@ html, body {
 .pips i.win { background: var(--gold); border-color: var(--gold-a); box-shadow: 0 0 6px rgba(245, 194, 27, .8); }
 .timer {
   font-family: var(--display); font-style: italic;
-  font-size: 14px; letter-spacing: .5px;
-  color: #fff; text-shadow: 0 2px 4px rgba(0, 0, 0, .7);
+  font-size: 12px; letter-spacing: .5px;
+  color: rgba(255, 255, 255, .55); text-shadow: 0 2px 4px rgba(0, 0, 0, .55);
 }
 .timer.warn { color: #ff6b7a; animation: pulse .7s infinite; }
 @keyframes pulse { 50% { transform: scale(1.14); } }
@@ -135,12 +138,8 @@ html, body {
 .sv-wave b { color: var(--violet-a); }
 
 .weapon-badge {
-  position: absolute; right: max(10px, env(safe-area-inset-right)); top: max(8px, env(safe-area-inset-top));
-  display: flex; align-items: center; gap: 6px;
-  padding: 4px 10px 4px 4px;
-  border-radius: 12px;
-  background: rgba(6, 9, 16, .5);
-  border: 1.5px solid rgba(255, 255, 255, .2);
+  /* hidden during a fight — the weapon is in the agent's hand, like the original */
+  display: none;
 }
 .weapon-badge canvas { width: 30px; height: 30px; }
 .weapon-badge div { display: flex; flex-direction: column; line-height: 1.1; }

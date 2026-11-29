@@ -70,6 +70,14 @@
     this.trail = [];
     this.swingT = 0;
     this.swRestT = 0;   // CPU (easy) breather between swings
+    // automatic weapon-swing cycle (the reference has no aim/attack stick:
+    // left/right sets the facing and the arm strikes by itself)
+    this.swinging = false;
+    this.swPhase = 0;
+    this.swDur = 0.42;
+    this.swHit = {};
+    this.swGuard = Math.random() * 6.28;
+    this.swFired = false;
     this.dmgDealt = 0;
     this.kills = 0;
     this.pose = null;
@@ -93,6 +101,7 @@
     this.tumble = 0; this.stun = 0; this.slowT = 0; this.invuln = 0;
     this.aim = -0.3; this.facing = 1;
     this.aimVel = 0; this.recoil = 0; this.wAng = -0.3;
+    this.swinging = false; this.swPhase = 0; this.swHit = {}; this.swFired = false;
     this.jumpCharge = 0; this.shieldCharge = 0; this.coyote = 0;
     this.crouching = false; this.crouchAmt = 0;
     this.weaponId = weaponId || this.weaponId;
@@ -198,30 +207,24 @@
     // stun skips control
     var controlled = this.stun <= 0;
 
-    /* ---- weapon arm: a sprung, weighty swing along the joystick ---- */
-    var mag = Math.hypot(inp.ax, inp.ay);
-    if (controlled && this.aimLock <= 0) {
-      if (mag > 0.18) {
-        var na = Math.atan2(inp.ay, inp.ax);
-        var dd = U.angDiff(this.aim, na);
-        var om = 12.5, ze = 0.6;   // spring stiffness / damping -> momentum & overshoot
-        this.aimVel += (om * om * dd - 2 * ze * om * this.aimVel) * dt;
-        this.aimVel = U.clamp(this.aimVel, -26, 26);
-        this.aim += this.aimVel * dt;
-      } else {
-        this.aimVel *= Math.exp(-9 * dt);
-        this.aim += this.aimVel * dt;
-      }
-      if (!isFinite(this.aim)) { this.aim = 0; this.aimVel = 0; }
+    /* ---- facing + weapon arm --------------------------------------------
+       Reference controls: there is no aiming stick and no attack button. The
+       left/right input turns the agent and the arm keeps striking on its own
+       cycle, so hits land from positioning and timing, not from aiming.      */
+    if (controlled && Math.abs(inp.mx) > 0.2) this.facing = inp.mx > 0 ? 1 : -1;
+    this.aim = this.facing > 0 ? 0 : Math.PI;
+    if (this.aimLock > 0) this.aim = this.aimLockAim === undefined ? this.aim : this.aimLockAim;
+    if (this.getBuff('dash')) {
+      var db = this.getBuff('dash');
+      if (db.dirX !== undefined) this.aim = Math.atan2(db.dirY || 0, db.dirX || 0);
     }
-    this.facing = Math.cos(this.aim) >= 0 ? 1 : -1;
-    this.wAng = this.aim - this.recoil * 0.9;
+    this.wAng = this.swingAngle(dt);
 
-    /* ---- charge rings: hold up = jump, hold down = shield / crouch ---- */
+    /* ---- hold down = the protective bubble (pushes opponents off) ---- */
     var downHeld = controlled && (inp.shield || inp.jy > 0.55);
     var shieldEnabled = st.energyShield !== false;
     if (downHeld && shieldEnabled) {
-      this.shieldCharge = Math.min(1, this.shieldCharge + dt / (inp.shieldInstant ? 0.02 : 0.15));
+      this.shieldCharge = Math.min(1, this.shieldCharge + dt / (inp.shieldInstant ? 0.02 : 0.08));
     } else {
       this.shieldCharge = Math.max(0, this.shieldCharge - dt * 6);
     }
@@ -231,6 +234,7 @@
       this.shielding = wantsShield;
       if (wantsShield) SD.Audio.play('shield', true);
     }
+    if (this.shielding && g.fighters) this.shieldPush(g, dt);
     // low ceiling: duck so the bigger body fits under low platforms
     this.autoDuck = false;
     if (this.onGround) {
@@ -297,18 +301,14 @@
         if (gsc > 0) this.vy += GRAV * gsc * dt;
         else this.vy = U.damp(this.vy, inp.jy * 300, 6, dt);
 
-        // hold UP: fill the jump charge ring, launch when full; glide in the air
+        // hold UP: launch at once (tap = a short hop), the held stick keeps
+        // feeding lift for a moment so a long hold carries the agent higher
         var upHeld = controlled && (inp.jy < -0.55 || inp.jump);
         if (upHeld && (this.onGround || this.coyote > 0) && this.jumpCd <= 0) {
-          if (inp.jumpInstant) {
-            this.jump();
-          } else {
-            this.jumpCharge = Math.min(1, this.jumpCharge + dt / 0.18);
-            if (this.jumpCharge >= 1) this.jump();
-          }
+          this.jump();
         } else if (upHeld) {
-          this.jumpCharge = Math.max(0, this.jumpCharge - dt * 10);
-          if (this.jumpFuel > 0 && !this.zombie) {
+          this.jumpCharge = 0;
+          if (this.jumpFuel > 0 && !this.zombie && this.vy < 40) {
             this.vy -= 1500 * dt;
             this.jumpFuel -= dt * 1.1;
             if (Math.random() < 0.2) {
@@ -597,15 +597,112 @@
   /* ------------------------------------------------------------
      attacks
      ------------------------------------------------------------ */
+
+  /* Easing helpers for the swing arc. */
+  function easeOut(k) { return 1 - (1 - k) * (1 - k); }
+  function easeIn(k) { return k * k; }
+
+  /**
+   * The reference agent never aims: its arm hangs in a guard pose and strikes
+   * in a fast overhead arc on its own. swingAngle() advances that cycle and
+   * returns the world angle of the weapon arm (0 = pointing right).
+   */
+  proto.swingAngle = function (dt) {
+    var forward = this.facing > 0 ? 0 : Math.PI;
+    if (this.swinging) {
+      this.swT = (this.swT || 0) + dt;
+      this.swPhase = U.clamp(this.swT / this.swDur, 0, 1);
+      if (this.swPhase >= 1) { this.swinging = false; this.swT = 0; this.swPhase = 0; }
+    }
+    var a;   // local offset: 0 straight ahead, negative up, positive down
+    if (this.swinging) {
+      var p = this.swPhase;
+      if (p < 0.30) {
+        // wind-up: the arm cocks up and behind the head
+        a = U.lerp(1.02, -2.3, easeOut(p / 0.30));
+      } else if (p < 0.62) {
+        // strike: a fast sweep down through the front
+        a = U.lerp(-2.3, 1.12, easeIn((p - 0.30) / 0.32));
+      } else {
+        // recover: settle back into the guard pose
+        a = U.lerp(1.12, 1.02, easeOut((p - 0.62) / 0.38));
+      }
+    } else {
+      // idle guard: weapon hangs low in front, breathing a little
+      this.swGuard = (this.swGuard || 0) + dt * 1.7;
+      a = 1.0 + Math.sin(this.swGuard) * 0.06 + (this.crouching ? 0.35 : 0);
+    }
+    var recoil = (this.recoil || 0) * 0.9;
+    return forward + a * this.facing + recoil * this.facing;
+  };
+
+  /** The bubble is a wedge of air: opponents standing in it are shoved out. */
+  proto.shieldPush = function (g, dt) {
+    var sc = this._scale || 1;
+    var rad = 96 * sc;
+    for (var i = 0; i < g.fighters.length; i++) {
+      var t = g.fighters[i];
+      if (t === this || !t.alive || t.team === this.team) continue;
+      var dx = t.x - this.x, dy = (t.y - 18) - (this.y - 18);
+      var d = Math.hypot(dx, dy);
+      if (d > rad || d < 0.001) continue;
+      var nx = dx / d, ny = dy / d;
+      var power = 1 - d / rad;
+      t.vx += nx * power * 1500 * dt;
+      t.vy += ny * power * 900 * dt - 60 * dt;
+      t.groundPlat = null;
+      if (Math.random() < dt * 6) {
+        g.particles.push({
+          type: 'ring', x: this.x + nx * rad * 0.8, y: this.y - 18 + ny * rad * 0.8,
+          r: 3, maxR: 14, life: 0.25, max: 0.25, color: '#9fe8ff', width: 2
+        });
+      }
+    }
+  };
+
+  proto.startSwing = function (delay) {
+    var w = this.weapon;
+    var rate = (w && w.rate) ? w.rate : SD.Weapons.unarmed.rate;
+    this.swDur = U.clamp((rate || 0.42) * 1.25, 0.30, 0.62);
+    this.swinging = true;
+    this.swT = -(delay || 0);
+    this.swPhase = 0;
+    this.swHit = {};
+    this.swFired = false;
+  };
+
+  /** True when a live opponent stands inside weapon reach in front of us. */
+  proto.enemyInReach = function () {
+    var g = this.game;
+    if (!g || !g.fighters) return false;
+    var reach = this.weaponReach() + 40 * (this._scale || 1);
+    for (var i = 0; i < g.fighters.length; i++) {
+      var t = g.fighters[i];
+      if (t === this || !t.alive || t.team === this.team) continue;
+      var dx = t.x - this.x, dy = (t.y - 20) - (this.y - 20);
+      if (Math.abs(dy) > 150) continue;
+      if (dx * this.facing < -30) continue;
+      if (Math.abs(dx) < reach + 30) return true;
+    }
+    return false;
+  };
+
   proto.updateAttack = function (dt) {
     if (this.stun > 0) return;
     var w = this.weapon;
     if (!w) return;
+    // the arm swings while the agent walks (or when the CPU works it): that is
+    // what makes hits land "almost automatically" like the reference, and a
+    // standing agent keeps its guard pose instead of flailing
     var engaged = this.input.mag > 0.22 || this.isCPU || this.getBuff('rush');
     // EASY bot takes a short breather after every swing / shot
     if (this.swRestT > 0) engaged = false;
     var gapMul = (this.isCPU && this.difficulty === 'easy') ? 1.7 : 1;
     if (this.shielding) engaged = false;
+    if (this.stun > 0) engaged = false;
+
+    // start a new swing cycle (melee or ranged: the shot leaves at the strike)
+    if (engaged && !this.swinging) this.startSwing(0);
 
     if (w.ranged && w.fire) {
       if (engaged && this.fireTimer <= 0) {
@@ -653,8 +750,11 @@
 
   proto.meleeCheck = function (w, dt) {
     var g = this.game;
-    var engaged = this.input.mag > 0.22 || this.isCPU;
-    if (!engaged && !this.getBuff('spin')) return;
+    // a blade only bites during the strike window of the swing cycle
+    if (!this.swinging) return;
+    var ph = this.swPhase;
+    if (ph < 0.32 || ph > 0.68) return;
+    if (!(this.input.mag > 0.22) && !this.isCPU && !this.getBuff('spin')) return;
     // EASY bot: short breather after each landed swing (updateAttack handles guns)
     if (this.isCPU && this.swRestT > 0) return;
     var hand = this.weaponBase();
@@ -669,6 +769,7 @@
       if (!t.alive) continue;
       var key = 'm' + t.index;
       if (this.hitCd[key] > 0) continue;
+      if (this.swHit[key]) continue;   // one clean hit per swing
       var circles = t.hitCircles();
       var hit = false, hx = 0, hy = 0, part = null;
       var plats = g.world.platforms;
@@ -697,6 +798,7 @@
         this.recoil = Math.min(0.5, this.recoil + 0.12);
         this.aimVel -= 3.2 * this.facing;
         this.hitCd[key] = Math.max(0.16, w.rate);
+        this.swHit[key] = true;
         if (this.isCPU && this.difficulty === 'easy') this.swRestT = 0.75;
         this.charge = Math.min(1, this.charge + 0.055);
         SD.Audio.play('swing', 0.2);
@@ -766,13 +868,14 @@
     var ohT = { x: sh2.x + Math.cos(ohA) * 30 * s, y: sh2.y + Math.sin(ohA) * 30 * s };
     var elbow2 = ik(sh2, ohT, 20 * s, 20 * s, this.facing > 0 ? 1 : -1);
 
-    // legs
+    // legs — a wide A-stance even when standing still, the reference's silhouette
     var ground = this.onGround;
-    var stride = Math.sin(this.walkPhase) * 13 * s;
+    var stance = 11 * s;
+    var stride = Math.sin(this.walkPhase) * 7.5 * s;
     var lift = Math.max(0, Math.sin(this.walkPhase)) * 9 * s;
     var lift2 = Math.max(0, Math.sin(this.walkPhase + Math.PI)) * 9 * s;
-    var fR = { x: hip.x + stride * this.facing + (this.facing * 3), y: hip.y + (46 * s) - (ground ? lift : 4 * s) };
-    var fL = { x: hip.x - stride * this.facing - (this.facing * 3), y: hip.y + (46 * s) - (ground ? lift2 : 4 * s) };
+    var fR = { x: hip.x + (stride + stance) * this.facing + (this.facing * 2), y: hip.y + (46 * s) - (ground ? lift : 4 * s) };
+    var fL = { x: hip.x - (stride + stance) * this.facing - (this.facing * 2), y: hip.y + (46 * s) - (ground ? lift2 : 4 * s) };
     if (!ground) {
       fR = { x: hip.x + 12 * s + this.vx * 0.012, y: hip.y + 42 * s - Math.min(10, this.vy * 0.01) };
       fL = { x: hip.x - 12 * s + this.vx * 0.012, y: hip.y + 44 * s + Math.min(10, Math.abs(this.vy) * 0.008) };

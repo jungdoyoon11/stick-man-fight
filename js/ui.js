@@ -747,10 +747,10 @@
     if (hint) {
       var touch = g.isTouch || UI.settings.touch === 'on';
       hint.textContent = touch
-        ? UI.t('Push up to jump · down to shield · release the stick for a skill',
-          '위로 밀어 점프 · 아래로 밀어 실드 · 조이스틱을 놓으면 스킬')
-        : UI.t('WASD move/aim · W jump · S shield · F/Space skill · ESC pause',
-          'WASD 이동·조준 · W 점프 · S 실드 · F/Space 스킬 · ESC 일시정지');
+        ? UI.t('Drag anywhere to walk · push up to jump · hold down for the bubble',
+          '아무 곳이나 드래그해 이동 · 위로 밀면 점프 · 아래로 잡으면 보호막')
+        : UI.t('A/D walk (arm swings by itself) · W jump · S bubble · F skill · ESC pause',
+          'A/D 이동(무기는 자동 휘두름) · W 점프 · S 보호막 · F 스킬 · ESC 일시정지');
       hint.classList.add('show');
       if (UI._hintT) clearTimeout(UI._hintT);
       UI._hintT = setTimeout(function () { hint.classList.remove('show'); }, 7000);

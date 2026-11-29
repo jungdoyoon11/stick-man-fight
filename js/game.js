@@ -91,7 +91,9 @@
       { active: false, id: null, bx: 0, by: 0, x: 0, y: 0, dx: 0, dy: 0, mag: 0, moved: false }
     ];
     this.skillHeld = [false, false];
-    this.isTouch = false;
+    // phones/tablets from the first frame (the hint and the pad need to know)
+    try { this.isTouch = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); }
+    catch (e) { this.isTouch = false; }
     this.touchOverride = false;
     this.attract = { map: SD.Maps.byId.rebirth || SD.Maps.list[0], t: 0, f1: null, f2: null };
     this.lastFrame = 0;
@@ -433,26 +435,24 @@
         if (this.keys['Enter'] || this.keys['Slash'] || this.keys['NumpadEnter']) inp.skill = true;
       }
 
-      // touch stick overrides
+      // touch stick overrides — movement only: the reference has no aim stick
       if (touchOn) {
         var st = this.sticks[i];
         if (st.active) {
           inp.jx = st.dx; inp.jy = st.dy;
           inp.mag = st.mag;
-          inp.ax = st.dx; inp.ay = st.dy;
-          if (st.mag < 0.18) { inp.ax = Math.cos(f.aim); inp.ay = Math.sin(f.aim); inp.mag = 0; }
         }
       }
 
       var m = Math.hypot(inp.jx, inp.jy);
       if (m > 1) { inp.jx /= m; inp.jy /= m; m = 1; }
       inp.mag = Math.max(inp.mag || 0, m);
-      if (!inp.ax && !inp.ay) { inp.ax = inp.jx; inp.ay = inp.jy; }
+      // the arm is never aimed by the stick: it always faces the way we walk
+      inp.ax = f.facing > 0 ? 1 : -1; inp.ay = 0;
       inp.mx = inp.jx;
       inp.shield = inp.jy > 0.66 && Math.abs(inp.jx) < 0.62 && m > 0.5;
       if (i === 0 && this.keys['KeyS']) inp.shield = true;
       if (i === 1 && this.keys['ArrowDown'] && this.match && this.match.mode === 'pvp') inp.shield = true;
-      if (inp.shield) { inp.ax = Math.cos(f.aim); inp.ay = Math.sin(f.aim); }
       // keyboard feels instant, the joystick fills its charge ring first
       if ((i === 0 && this.keys['KeyS']) || (i === 1 && this.keys['ArrowDown'])) inp.shieldInstant = true;
       if ((i === 0 && this.keys['KeyW']) || (i === 1 && this.keys['ArrowUp'])) inp.jumpInstant = true;
@@ -1039,10 +1039,6 @@
         st.active = false;
         st.id = null;
         st.dx = 0; st.dy = 0; st.mag = 0;
-        var f = this.players[i];
-        if (f && f.alive && this.state === 'playing') {
-          if (f.canSkill()) f.useSkill();
-        }
       }
     }
     this.skillHeld[0] = this.skillHeld[1] = false;
@@ -1229,70 +1225,40 @@
       ctx.save();
       ctx.lineCap = 'round';
 
-      // frosted base ring — light when idle, solid while held
-      ctx.globalAlpha = on ? 0.55 : 0.22;
-      ctx.fillStyle = 'rgba(6,10,20,.5)';
-      ctx.beginPath(); ctx.arc(base.x, base.y, L.r, 0, U.TAU); ctx.fill();
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = 'rgba(255,255,255,' + (on ? '0.55' : '0.2') + ')';
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(base.x, base.y, L.r, 0, U.TAU); ctx.stroke();
-
-      // hold-up = jump ring, hold-down = shield ring
-      var R = L.r + 5;
-      ctx.lineWidth = 4;
-      if (jc > 0.01 || sc > 0.01) {
-        ctx.strokeStyle = 'rgba(255,255,255,.12)';
-        ctx.beginPath(); ctx.arc(base.x, base.y, R, -Math.PI * 0.82, -Math.PI * 0.18); ctx.stroke();
-        ctx.beginPath(); ctx.arc(base.x, base.y, R, Math.PI * 0.18, Math.PI * 0.82); ctx.stroke();
+      // The reference shows no on-screen stick: the whole lower half is the pad.
+      // Only a barely-there ghost ring follows the thumb while it is actually down.
+      if (on) {
+        ctx.globalAlpha = 0.10;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(base.x, base.y, L.r * 1.15, 0, U.TAU); ctx.stroke();
+        ctx.globalAlpha = 0.16;
+        ctx.fillStyle = col;
+        var kx = base.x + st.dx * L.r * 0.7;
+        var ky = base.y + st.dy * L.r * 0.7;
+        ctx.beginPath(); ctx.arc(kx, ky, L.r * 0.3, 0, U.TAU); ctx.fill();
       }
-      if (jc > 0.01) {
-        ctx.strokeStyle = jc >= 1 ? '#ffe14d' : '#ffcf4d';
-        ctx.beginPath(); ctx.arc(base.x, base.y, R, -Math.PI * 0.82, -Math.PI * 0.82 + Math.PI * 0.64 * jc); ctx.stroke();
-      }
-      if (sc > 0.01) {
-        ctx.strokeStyle = sc >= 1 ? '#9ff3ff' : '#4fd8ff';
-        ctx.beginPath(); ctx.arc(base.x, base.y, R, Math.PI * 0.18, Math.PI * 0.18 + Math.PI * 0.64 * sc); ctx.stroke();
-      }
-      // tiny up / down hints
-      ctx.globalAlpha = on ? 0.7 : 0.32;
-      ctx.fillStyle = '#ffd166';
-      U.poly(ctx, [[base.x, base.y - L.r - 12], [base.x - 6, base.y - L.r - 3], [base.x + 6, base.y - L.r - 3]]);
-      ctx.fill();
-      ctx.fillStyle = '#5fd6ff';
-      U.poly(ctx, [[base.x, base.y + L.r + 12], [base.x - 6, base.y + L.r + 3], [base.x + 6, base.y + L.r + 3]]);
-      ctx.fill();
 
-      // knob
-      ctx.globalAlpha = 1;
-      var kx = base.x + (on ? st.dx : 0) * L.r * 0.7;
-      var ky = base.y + (on ? st.dy : 0) * L.r * 0.7;
-      var kg = ctx.createRadialGradient(kx - 5, ky - 7, 2, kx, ky, L.r * 0.44);
-      kg.addColorStop(0, 'rgba(255,255,255,.98)');
-      kg.addColorStop(1, U.rgba(col, 0.5));
-      ctx.fillStyle = kg;
-      ctx.beginPath(); ctx.arc(kx, ky, L.r * 0.42, 0, U.TAU); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = 1.4;
-      ctx.beginPath(); ctx.arc(kx, ky, L.r * 0.42, 0, U.TAU); ctx.stroke();
-
-      // skill button (release the joystick when it is full)
+      // skill button: small and out of the way, only loud when it is ready
       var sb = i === 0 ? L.s1 : L.s2;
       var ch = f ? f.charge : 0;
-      ctx.beginPath(); ctx.arc(sb.x, sb.y, sb.r, 0, U.TAU);
-      ctx.fillStyle = ch >= 1 ? 'rgba(255,190,70,.26)' : 'rgba(255,255,255,.06)';
+      ctx.globalAlpha = ch >= 1 ? 0.9 : 0.16;
+      ctx.beginPath(); ctx.arc(sb.x, sb.y, sb.r * 0.8, 0, U.TAU);
+      ctx.fillStyle = ch >= 1 ? 'rgba(255,190,70,.22)' : 'rgba(255,255,255,.05)';
       ctx.fill();
-      ctx.strokeStyle = ch >= 1 ? 'rgba(255,214,110,.9)' : 'rgba(255,255,255,.2)';
+      ctx.strokeStyle = ch >= 1 ? 'rgba(255,214,110,.9)' : 'rgba(255,255,255,.35)';
       ctx.lineWidth = 2;
       ctx.stroke();
       if (ch > 0.01) {
         ctx.beginPath();
-        ctx.arc(sb.x, sb.y, sb.r + 2, -Math.PI / 2, -Math.PI / 2 + U.TAU * ch);
+        ctx.arc(sb.x, sb.y, sb.r * 0.8 + 2, -Math.PI / 2, -Math.PI / 2 + U.TAU * ch);
         ctx.strokeStyle = ch >= 1 ? '#ffe08a' : '#7fd8ff';
         ctx.lineWidth = 3;
         ctx.stroke();
       }
-      ctx.fillStyle = ch >= 1 ? '#fff4cf' : 'rgba(255,255,255,.5)';
-      U.poly(ctx, [[sb.x + 1, sb.y - 9], [sb.x - 6, sb.y + 1], [sb.x, sb.y + 1], [sb.x - 2, sb.y + 10], [sb.x + 6, sb.y - 1], [sb.x + 1, sb.y - 1]]);
+      ctx.fillStyle = ch >= 1 ? '#fff4cf' : 'rgba(255,255,255,.45)';
+      U.poly(ctx, [[sb.x + 1, sb.y - 7], [sb.x - 5, sb.y + 1], [sb.x, sb.y + 1], [sb.x - 2, sb.y + 8], [sb.x + 5, sb.y - 1], [sb.x + 1, sb.y - 1]]);
+      ctx.fill();
       ctx.fill();
       ctx.restore();
     }
